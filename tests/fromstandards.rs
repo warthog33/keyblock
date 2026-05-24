@@ -1,15 +1,17 @@
 
-//use crate::keyblock::{self}; 
-//use aead::KeyInit;
+use aead::KeyInit;
+use aes::Aes128;
+use cmac::{Cmac, Mac};
 use hex_literal::hex;
 use keyblock::*;
 
-#[test]
+
 ///
 /// Example from ANSI X9.143:2021 8.6 ECC Key Block Example with CT Certificate Chain Optional Block
 /// 8.5 RSA Key Block Example with CT Optional Block
 /// Same as ISO 20038:2023 - 8.4 ECC Key Block Example with CT Certificate Chain Optional Block
 /// 
+#[test]
 fn test_x9_143_2021_ecc_keyblock_8_6 () {
     //let mut key_block_factory_8 =  KeyBlockFactory::<aes::Aes256,  flavours::KeyBlockFlavor2<aes::Aes256>>::new(&hex!("88E1AB2A2E3DD38C 1FA039A536500CC8 A87AB9D62DC92C01 058FA79F44657DE6").into());
     let mut key_block_factory =  KeyBlockDAes256::new(&hex!("88E1AB2A2E3DD38C 1FA039A536500CC8 A87AB9D62DC92C01 058FA79F44657DE6").into());
@@ -220,7 +222,7 @@ fn test_x9_143_2021_rsa_keyblock_8_5 ()
 
     assert_eq!( &wrapped_key, expected_result);
 
-    let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+    let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
     assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
     assert_eq! ( recovered_block.get_version(), key_block.get_version());
     assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -232,6 +234,8 @@ fn test_x9_143_2021_rsa_keyblock_8_5 ()
 
     //assert_eq! ( recovered_block.get_optional_block_by_id(&OptionalKeyBlockId::KP_KEY_CHECK_VALUE).unwrap(), "01D77F007724");
     assert_eq! ( recovered_block.get_key_check_value().unwrap(), KeyCheckValue::CmacKCV(hex!("D77F007724").to_vec()));
+    
+    
     //assert_eq! ( recovered_block.get_optional_block_by_id(&OptionalKeyBlockId::TS_TIME_STAMP).unwrap(), "20200818221218Z");
     assert! ( recovered_block.get_time_stamp().unwrap() == chrono::NaiveDateTime::parse_from_str("20200818221218Z", "%Y%m%d%H%M%SZ").unwrap().and_utc());
     //assert_eq! ( recovered_block.get_optional_block_by_id(&OptionalKeyBlockId::CT_PUBLIC_KEY_CERTIFICATE).unwrap(), cert);
@@ -248,8 +252,7 @@ fn test_x9_143_2021_aes_keyblock_8_1 ()
 {
     // Example from X9.143:2021, 8.1 Key Block Example
     // Same from X9.143:2022, 8.1 Key Block Example
-    // Same as ISO 20038:2017, Sample B1
-    // Same as ISO 20038:2023, 8.1 AES Key Block Example
+    // Same as ISO 20038:202x, 8.1 AES Key Block Example
     let mut key_block_factory =  KeyBlockDAes256::new(&hex!("88E1AB2A2E3DD38C 1FA039A536500CC8 A87AB9D62DC92C01 058FA79F44657DE6").into());
     
     key_block_factory.set_rng (| buf: &mut [u8]| -> i32 { buf.copy_from_slice( &hex!("1A87BBFA2CFe78D383e5f4c6aa83473c 1c2965473CE206bb855b01533782")); return 1; } );
@@ -268,14 +271,63 @@ fn test_x9_143_2021_aes_keyblock_8_1 ()
     let expected_result = concat!("D0144P0AE00E0000","2C77FA3F4A553BED","6E88AE5C172A4166","E3D4ACA8E2AC71C1","58A476FAC12C13C3","829DE55D3AB54C48","F4C4FEF7AC75E90F","C47F1B77E7B19A73","ED46E64410082557");
     assert_eq!( &wrapped_key, expected_result);
 
-    let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+    let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
     assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
     assert_eq! ( recovered_block.get_version(), key_block.get_version());
     assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
     assert_eq! ( recovered_block.get_mode(), key_block.get_mode());
     assert_eq! ( recovered_block.get_exportability(), key_block.get_exportability());
     
+    let mut cmac_key = Cmac::<Aes128>::new_from_slice(recovered_block.get_secret()).unwrap();
+    //let mut cmac_key = <Cmac::<Aes128> as Mac>::new_from_slice(&hex!("1234567890ABCDEFFEDCBA0987654321")).unwrap();
+    Mac::update(&mut cmac_key, &[0u8; 16]);
+    let cmac = cmac_key.finalize();
+    println! ( "kcv = {:02X?}", &cmac.into_bytes()[0..8]);
+
+
+
 }
+#[test]
+fn test_x9_143_2021_aes_keyblock_8_1_mac_key () 
+{
+    // Variant of the previous sample, except it protects a MAC key
+    let mut key_block_factory =  KeyBlockDAes256::new(&hex!("88E1AB2A2E3DD38C 1FA039A536500CC8 A87AB9D62DC92C01 058FA79F44657DE6").into());
+    
+    //key_block_factory.set_rng (| buf: &mut [u8]| -> i32 { buf.copy_from_slice( &hex!("1A87BBFA2CFe78D383e5f4c6aa83473c 1c2965473CE206bb855b01533782")); return 1; } );
+    key_block_factory.set_rng (| buf: &mut [u8]| -> i32 { buf.copy_from_slice( &hex!("979f878e976B900a32E44B1284CFE367 B3209F998ED2587903EC11208602")); return 1; } );
+    
+   
+    let mut key_block =  KeyBlockFields::new();
+    key_block
+        .set_usage( KeyUsage::M6_CMAC)
+        .set_algorithm (  KeyAlgorithm::AES)
+        .set_mode(  KeyMode::C_GENERATE_VERIFY)
+        .set_exportability (  KeyExportability::N_NON_EXPORTABLE)
+        .set_context (  KeyContext::EXCHANGE_ONLY_2)
+        .set_secret ( &hex!("98D908900A90989E B9274805361CB307"));
+        
+    let wrapped_key = key_block_factory.wrap ( &mut key_block ).unwrap();
+    //let expected_result = concat!("D0144P0AE00E0000","2C77FA3F4A553BED","6E88AE5C172A4166","E3D4ACA8E2AC71C1","58A476FAC12C13C3","829DE55D3AB54C48","F4C4FEF7AC75E90F","C47F1B77E7B19A73","ED46E64410082557");
+    //assert_eq!( &wrapped_key, expected_result);
+    println! ( "protected key = {:02X?}", wrapped_key);
+
+    let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+    assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
+    assert_eq! ( recovered_block.get_version(), key_block.get_version());
+    assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
+    assert_eq! ( recovered_block.get_mode(), key_block.get_mode());
+    assert_eq! ( recovered_block.get_exportability(), key_block.get_exportability());
+    
+    let mut cmac_key = Cmac::<Aes128>::new_from_slice(recovered_block.get_secret()).unwrap();
+    //let mut cmac_key = <Cmac::<Aes128> as Mac>::new_from_slice(&hex!("1234567890ABCDEFFEDCBA0987654321")).unwrap();
+    Mac::update(&mut cmac_key, &[0u8; 16]);
+    let cmac = cmac_key.finalize();
+    println! ( "kcv = {:02X?}", &cmac.into_bytes()[0..8]);
+
+
+
+}
+
 
 #[test]
 fn test_x9_143_2021_aes_keyblock_8_2 () 
@@ -302,7 +354,7 @@ fn test_x9_143_2021_aes_keyblock_8_2 ()
     
     assert_eq!( &wrapped_key, expected_result);
 
-    let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+    let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
     assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
     assert_eq! ( recovered_block.get_version(), key_block.get_version());
     assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -353,7 +405,7 @@ fn test_x9_143_2021_aes_keyblock_8_2 ()
         let expected_result = "A0088P0TE00E00007DD4DD9566DC0E2F956DCAC0FDE915318973835AEC2D731C2AD2E7B6151EB4CA6E3552DB";
         assert_eq!( &wrapped_key, expected_result);
 
-        let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+        let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -389,7 +441,7 @@ fn test_x9_143_2021_aes_keyblock_8_2 ()
    
         assert_eq!( &wrapped_key, expected_result);
 
-        let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+        let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -428,7 +480,7 @@ fn test_x9_143_2021_aes_keyblock_8_2 ()
     
         assert_eq!( &wrapped_key, expected_result);
 
-        let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+        let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -464,7 +516,7 @@ fn test_x9_143_2021_aes_keyblock_8_2 ()
 
         assert_eq!( &wrapped_key, expected_result);
 
-        let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+        let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -512,7 +564,7 @@ fn test_x9_143_2021_aes_keyblock_8_2 ()
         
         assert_eq!( &wrapped_key, expected_result);
 
-        let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+        let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -544,7 +596,7 @@ fn test_x9_143_2021_aes_keyblock_8_2 ()
         assert_eq!( &wrapped_key, expected_result);
 
 
-        let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+        let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -577,7 +629,7 @@ fn test_x9_143_2021_aes_keyblock_8_2 ()
         let expected_result = concat!("C0096B0TX12S0100KS1800604B120F9292800000","BFB9B689CB567E66FC3FEE5AD5F52161FC6545B9D6098901","5D02155C" );
         assert_eq!( &wrapped_key, expected_result);
 
-        let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+        let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -614,7 +666,7 @@ fn test_x9_143_2021_aes_keyblock_8_2 ()
         let expected_result5 = concat!("B0104B0TX12S0100KS1800604B120F9292800000","BB68BE8680A400D9191AD4ECE45B6E6C0D21C4738A52190E","248719E24B433627" );
         assert_eq!( &wrapped_key, expected_result5);
 
-        let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+        let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -651,7 +703,7 @@ fn test_x9_143_2021_aes_keyblock_8_2 ()
 
         assert_eq!( &wrapped_key, expected_result);
 
-        let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+        let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -691,7 +743,7 @@ fn test_x9_143_2021_examples_from_options ()
             
     let wrapped_key = key_block_factory.wrap ( &mut key_block ).unwrap();
     
-    let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
+    let recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
     assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
     assert_eq! ( recovered_block.get_version(), key_block.get_version());
     assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -751,7 +803,7 @@ fn test_x9_143_2021_examples_from_options ()
 
         assert_eq!( &wrapped_key10.unwrap(), expected_result10);
 
-        let mut recovered_block = key_block_factory.unwrap(expected_result10).unwrap();
+        let recovered_block = key_block_factory.unwrap(expected_result10).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
@@ -784,7 +836,7 @@ fn test_x9_143_2021_examples_from_options ()
 
         assert_eq!( &wrapped_key.unwrap(), expected_result);
 
-        let mut recovered_block = key_block_factory.unwrap(expected_result).unwrap();
+        let recovered_block = key_block_factory.unwrap(expected_result).unwrap();
         assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
         assert_eq! ( recovered_block.get_version(), key_block.get_version());
         assert_eq! ( recovered_block.get_usage(), key_block.get_usage());

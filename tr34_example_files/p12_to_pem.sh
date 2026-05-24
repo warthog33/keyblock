@@ -16,6 +16,7 @@ openssl asn1parse -in b.2.1.6.kdh2.p12 -out b.2.1.6.kdh2.der > /dev/null
 openssl pkcs12 -in b.2.1.6.kdh2.der -info -legacy -out b.2.1.6.kdh2.pem -password pass:TR34 -nomacver -passout pass:TR34
 
 openssl asn1parse -in b.2.1.7.krd1.p12 -out b.2.1.7.krd1.der > /dev/null
+
 openssl pkcs12 -in b.2.1.7.krd1.der -info -legacy -out b.2.1.7.krd1.pem -password pass:TR34 -nomacver -passout pass:TR34
 openssl x509 -in b.2.1.7.krd1.pem -key b.2.1.7.krd1.pem -out b.2.1.7.krd1.selfsigned.crt -password pass:TR34
 base64 < b.2.1.7.krd1.selfsigned.crt > b.2.1.7.krd1.selfsigned.json

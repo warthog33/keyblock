@@ -3,9 +3,9 @@
 //!
 //! 
 //! This implementation implements the following standards
-//! 1. [ASC X9 TR 31-2018] - TDES and AES key blocks without key length obfuscation
-//! 2. [ANSI X9.143-2022] - TDES and AES key blocks with key length obfuscation
-//! 3. [ISO 20028:2018] - AES key blocks with optional CTR mode encryption
+//! 1. [ASC X9 TR 31-2018] - TDES and AES key blocks without key length obfuscation,  https://webstore.ansi.org/standards/ascx9/ascx9tr312018
+//! 2. [ANSI X9.143-2022] - TDES and AES key blocks with key length obfuscation, https://webstore.ansi.org/standards/ascx9/ansix91432022
+//! 3. [ISO 20028:2018] - AES key blocks with optional CTR mode encryption, https://www.iso.org/standard/64400.html
 //! 
 //! 
 //!
@@ -15,7 +15,7 @@
 //! use keyblock::*;
 //! use hex_literal::hex;
 //!
-//! let mut key_block_factory =  KeyBlockTypeDAes256::new ( &hex!("3235362d 62697420 41455320 77726170 70696e67 20284953 4f203230 30333829" ).into());
+//! let mut key_block_factory =  KeyBlockDAes256::new ( &hex!("3235362d 62697420 41455320 77726170 70696e67 20284953 4f203230 30333829" ).into());
 //! 
 //! let mut key_block =  KeyBlockFields::new();
 //!     key_block
@@ -26,39 +26,31 @@
 //!       .set_mode (  KeyMode::V_VERIFY_ONLY)
 //!       .set_exportability( KeyExportability::N_NON_EXPORTABLE);
 //! 
-//! let wrapped_key = key_block_factory.wrap (&mut key_block);
+//! let wrapped_key = key_block_factory.wrap (&mut key_block).unwrap();
 //! 
-//! let mut recovered_block = key_block_factory.unwrap(expected_result).unwrap();
+//! let mut recovered_block = key_block_factory.unwrap(&wrapped_key).unwrap();
 //! assert_eq! ( recovered_block.get_secret(), key_block.get_secret());
 //! assert_eq! ( recovered_block.get_version(), key_block.get_version());
 //! assert_eq! ( recovered_block.get_usage(), key_block.get_usage());
 //! assert_eq! ( recovered_block.get_mode(), key_block.get_mode());
 //! assert_eq! ( recovered_block.get_exportability(), key_block.get_exportability());
 //! ```
-//!
-//! [ASC X9 TR 31-2018]: https://webstore.ansi.org/standards/ascx9/ascx9tr312018
-//! [ANSI X9.143-2022]: https://webstore.ansi.org/standards/ascx9/ansix91432022
-//! [ISO 20028:2018]: https://www.iso.org/standard/64400.html
-//!  
-//! 
-use aead::{ KeySizeUser, AeadCore, AeadMutInPlace };
-use base64::{Engine, prelude};
-use des::{TdesEde2, TdesEde3};
-use aes::{Aes128, Aes256};
-pub use aead::KeyInit;
-
-use getrandom;
 
 use std::{str::Utf8Error, array::TryFromSliceError};
-use cipher::crypto_common::typenum::Unsigned;
+
+pub use aead::{ KeySizeUser, KeyInit };
+use aes::{Aes128, Aes192, Aes256};
+use base64::{Engine, prelude};
+use cipher::BlockSizeUser;
+use cipher::typenum::Unsigned;
+use des::{TdesEde2, TdesEde3};
+use kems::{Array, RngCore};
+
 
 pub mod key_block_crypto;
 pub mod tr34;
 pub mod tr34openssl;
-//pub mod keyblockfactory;
-//mod tests;
-
-
+pub mod tr34rustcrypto;
 
 pub use key_block_crypto::{KeyBlockCrypto1, KeyBlockCrypto2, KeyBlockCrypto3};
 
@@ -70,16 +62,10 @@ pub type KeyBlockCTdes2 = KeyBlockFactory::<KeyBlockCrypto1::<TdesEde2>,'C'>;
 pub type KeyBlockCTdes3 = KeyBlockFactory::<KeyBlockCrypto1::<TdesEde3>,'C'>;
 
 pub type KeyBlockDAes128 = KeyBlockFactory::<KeyBlockCrypto2::<Aes128>,'D'>;
+pub type KeyBlockDAes192 = KeyBlockFactory::<KeyBlockCrypto2::<Aes192>,'D'>;
 pub type KeyBlockDAes256 = KeyBlockFactory::<KeyBlockCrypto2::<Aes256>,'D'>;
 pub type KeyBlockEAes256 = KeyBlockFactory::<KeyBlockCrypto3::<Aes256>,'E'>;
 
-// mod crypto;
-
-use cipher::{
-    generic_array::GenericArray,
-    BlockSizeUser,
-    //KeyInit,
-};
 
 pub type Result<T> = core::result::Result<T, Error>;
 
@@ -100,6 +86,7 @@ pub enum Error {
     ParseTimeError,
     TryFromSliceError,
     DecodeError,
+    AeadError,
 }
 
 impl From<std::num::ParseIntError> for Error {
@@ -132,7 +119,11 @@ impl From<TryFromSliceError> for Error {
         Error::TryFromSliceError
     }
 }
-
+impl From<aead::Error> for Error {
+    fn from(_err: aead::Error) -> Error {
+        Error::AeadError
+    }
+}
 
 
 /// Version of key block specification. See ANSI X9.143 or ISO 20038 for details
@@ -159,21 +150,25 @@ impl KeyBlockVersion {
 pub struct KeyUsage<'a> ( pub &'a str );
 
 impl KeyUsage<'_> {
-    pub const B0_BDK:KeyUsage<'_> = KeyUsage("B0");
-    pub const B1_IPEK:KeyUsage<'_> = KeyUsage("B1");
-    pub const B2_BASE_KEY_VARIANT_KEY:KeyUsage<'_> = KeyUsage("B2");
-    pub const C0_CARD_VERIFICATION_KEY: KeyUsage<'_> = KeyUsage("C0");
-    pub const D0_SYMMETRIC_KEY_FOR_DATA_ENCRYPTION: KeyUsage<'_> = KeyUsage("D0");
-    pub const D1_ASYMMETRIC_KEY_FOR_DATA_ENCRYPTION: KeyUsage<'_> = KeyUsage("D1");
-    pub const D2_DATA_ENCRYPTION_KEY_FOR_DECIMILIZATION_TABLE: KeyUsage<'_> = KeyUsage("D2");
-    pub const D3_DATA_ENCRYPTION_KEY_FOR_SENSITIVE_DATA: KeyUsage<'_> = KeyUsage("D3");
-    pub const M0_MAC_KEY_ISO_16609_MAC_ALG_1:KeyUsage<'_> = KeyUsage("M0");
-    pub const M1_MAC_KEY_ISO_9797_1_MAC_ALG_1:KeyUsage<'_> = KeyUsage("M1");
-    pub const M2_MAC_KEY_ISO_9797_1_MAC_ALG_2:KeyUsage<'_> = KeyUsage("M2");
-    pub const M3_MAC_KEY_ISO_9797_1_MAC_ALG_3:KeyUsage<'_> = KeyUsage("M3");
-    pub const P0_PIN_ENCRYPTION_KEY: KeyUsage<'_> = KeyUsage("P0");
-    pub const S0_ASYMMETRIC_KEY_PAIR_FOR_DIGITAL_SIGNATURE:KeyUsage<'_> = KeyUsage("S0");
-    pub const V0_PIN_VERIFICATION_VISA_PVV:KeyUsage<'_> = KeyUsage("V0");
+    pub const B0_BDK:KeyUsage<'static> = KeyUsage("B0");
+    pub const B1_IPEK:KeyUsage<'static> = KeyUsage("B1");
+    pub const B2_BASE_KEY_VARIANT_KEY:KeyUsage<'static> = KeyUsage("B2");
+    pub const C0_CARD_VERIFICATION_KEY: KeyUsage<'static> = KeyUsage("C0");
+    pub const D0_SYMMETRIC_KEY_FOR_DATA_ENCRYPTION: KeyUsage<'static> = KeyUsage("D0");
+    pub const D1_ASYMMETRIC_KEY_FOR_DATA_ENCRYPTION: KeyUsage<'static> = KeyUsage("D1");
+    pub const D2_DATA_ENCRYPTION_KEY_FOR_DECIMILIZATION_TABLE: KeyUsage<'static> = KeyUsage("D2");
+    pub const D3_DATA_ENCRYPTION_KEY_FOR_SENSITIVE_DATA: KeyUsage<'static> = KeyUsage("D3");
+    pub const M0_MAC_KEY_ISO_16609_MAC_ALG_1:KeyUsage<'static> = KeyUsage("M0");
+    pub const M1_MAC_KEY_ISO_9797_1_MAC_ALG_1:KeyUsage<'static> = KeyUsage("M1");
+    pub const M2_MAC_KEY_ISO_9797_1_MAC_ALG_2:KeyUsage<'static> = KeyUsage("M2");
+    pub const M3_MAC_KEY_ISO_9797_1_MAC_ALG_3:KeyUsage<'static> = KeyUsage("M3");
+    pub const M4_MAC_KEY_ISO_9797_1_MAC_ALG_4:KeyUsage<'static> = KeyUsage("M4");
+    pub const M5_MAC_KEY_ISO_9797_1_1997_MAC_ALG_5:KeyUsage<'static> = KeyUsage("M5");
+    pub const M6_CMAC:KeyUsage<'static> = KeyUsage("M6");
+
+    pub const P0_PIN_ENCRYPTION_KEY: KeyUsage<'static> = KeyUsage("P0");
+    pub const S0_ASYMMETRIC_KEY_PAIR_FOR_DIGITAL_SIGNATURE:KeyUsage<'static> = KeyUsage("S0");
+    pub const V0_PIN_VERIFICATION_VISA_PVV:KeyUsage<'static> = KeyUsage("V0");
 }
 
 
@@ -182,10 +177,10 @@ impl KeyUsage<'_> {
 pub struct KeyAlgorithm ( pub char );
 
 impl KeyAlgorithm {
-    pub const AES:KeyAlgorithm = KeyAlgorithm('A');
-    pub const ECC:KeyAlgorithm = KeyAlgorithm('E');
+    pub const AES:KeyAlgorithm  = KeyAlgorithm('A');
+    pub const ECC:KeyAlgorithm  = KeyAlgorithm('E');
     pub const HMAC:KeyAlgorithm = KeyAlgorithm('H');
-    pub const RSA:KeyAlgorithm = KeyAlgorithm('R');
+    pub const RSA:KeyAlgorithm  = KeyAlgorithm('R');
     pub const TDES:KeyAlgorithm = KeyAlgorithm('T');
 }
 
@@ -292,7 +287,7 @@ pub struct DerivationAllowed<'a>{
     pub key_exportability: KeyExportability
 }
 impl<'a> DerivationAllowed<'a> {
-    pub fn new ( key_usage: KeyUsage<'a>, key_algorithm: KeyAlgorithm, key_mode: KeyMode, key_exportability: KeyExportability ) -> DerivationAllowed {
+    pub fn new ( key_usage: KeyUsage<'a>, key_algorithm: KeyAlgorithm, key_mode: KeyMode, key_exportability: KeyExportability ) -> DerivationAllowed<'a> {
         return DerivationAllowed{key_usage, key_algorithm, key_mode, key_exportability};
     }
 }
@@ -327,7 +322,7 @@ pub struct AsciiTagLengthValueIter<'a, const LEN_SIZE: usize, const LEN_EXCLUDES
     buffer: &'a str
 }
 impl<const LEN_SIZE: usize, const LEN_EXCLUDES_TAG: usize> AsciiTagLengthValueIter<'_, LEN_SIZE, LEN_EXCLUDES_TAG> {
-    fn new(buffer: &str) -> AsciiTagLengthValueIter<LEN_SIZE, LEN_EXCLUDES_TAG>{
+    fn new(buffer: &str) -> AsciiTagLengthValueIter<'_,LEN_SIZE, LEN_EXCLUDES_TAG>{
         return AsciiTagLengthValueIter { buffer: buffer };
     }
 }
@@ -337,16 +332,17 @@ impl<'a, const LEN_SIZE: usize, const LEN_EXCLUDES_TAG: usize> Iterator for Asci
         if self.buffer.len() < 4 { return None }
         let id = &self.buffer[0..2];
 
-        let lenfield2 = usize::from_str_radix ( &self.buffer[2..2+LEN_SIZE], 16 );
-        if lenfield2.is_err() { return None }
-        let mut lenfield = lenfield2.unwrap();
+        let mut lenfield = usize::from_str_radix ( &self.buffer[2..2+LEN_SIZE], 16 ).ok()?;
+        //if lenfield2.is_err() { return None }
+        //let mut lenfield = lenfield2.unwrap();
         let mut payloadoffset = 2+LEN_SIZE;
 
         if lenfield == 0 {
             if self.buffer.len() < 10 { return None }
-            let lenfield3 = usize::from_str_radix ( &self.buffer[6..10], 16);
-            if lenfield3.is_err() { return None}
-            lenfield = lenfield3.unwrap();
+            // let lenfield3 = usize::from_str_radix ( &self.buffer[6..10], 16);
+            // if lenfield3.is_err() { return None}
+            // lenfield = lenfield3.unwrap();
+            lenfield = usize::from_str_radix( &self.buffer[6..10], 16).ok()?;
             payloadoffset = 10;
         }
         if self.buffer.len() < lenfield { return None }
@@ -363,11 +359,12 @@ type CertificateChainIter<'a> = AsciiTagLengthValueIter<'a, 4, 1>; // Optional B
 
 #[allow(unused_must_use)]
 fn default_rng ( buffer:&mut [u8] ) -> i32 {    
-    getrandom::getrandom(buffer);
+    kems::OsRng.try_fill_bytes(buffer);
     return 1;
 }
 
 /// Fields within the key block as defined in ANSI X9.143 or ISO 20038
+#[derive(PartialEq)]
 pub struct KeyBlockFields
 {
     fixed_header: [u8;16],
@@ -408,7 +405,7 @@ impl KeyBlockFields {
         return self;
     }
         
-    pub fn get_usage ( &self ) -> KeyUsage {
+    pub fn get_usage ( &self ) -> KeyUsage<'_> {
         return KeyUsage(&std::str::from_utf8(&self.fixed_header.as_slice()[5..7]).unwrap());
     }
     pub fn set_algorithm ( &mut self, algorithm: KeyAlgorithm ) -> &mut KeyBlockFields {
@@ -464,7 +461,7 @@ impl KeyBlockFields {
         return self;
     }
 
-    pub fn get_optional_block_iter ( &self ) -> OptionalBlockIter {
+    pub fn get_optional_block_iter ( &self ) -> OptionalBlockIter<'_> {
         return OptionalBlockIter::new(&self.optional_blocks_str);
     }
 
@@ -482,16 +479,27 @@ impl KeyBlockFields {
     pub fn get_certificate ( &self ) -> Result<CertificateOption> {
         let payload = self.get_optional_block_by_id(&OptionalKeyBlockId::CT_PUBLIC_KEY_CERTIFICATE)?;
 
+        // let mut contents2 = Vec::new();
+        // let mut contents = der::pem::Base64Decoder::new(&payload[2..].as_bytes()).unwrap();
+        // let _ = contents.decode_to_end(&mut contents2).unwrap();
+
+        //let mut out = Vec::new();
         match &payload[0..2] {
             "00" => return Ok ( CertificateOption::X509(prelude::BASE64_STANDARD.decode(&payload[2..])?)),
+            //"00" => return Ok ( CertificateOption::X509(contents2)),
+
             "01" => return Ok ( CertificateOption::EMV(prelude::BASE64_STANDARD.decode(&payload[2..])?)),
+            //"01" => return Ok ( CertificateOption::EMV(contents2)),
             "02" => 
             {
                 let mut cert_chain = Vec::<CertificateOption>::new();
                 for (tag, value) in CertificateChainIter::new(&payload[2..]) {
+
                     match tag {
                         "00" => cert_chain.push (CertificateOption::X509(prelude::BASE64_STANDARD.decode(value)?)),
                         "01" => cert_chain.push ( CertificateOption::EMV(prelude::BASE64_STANDARD.decode(value)?)),
+                        // "00" => cert_chain.push (CertificateOption::X509(contents2)),
+                        // "01" => cert_chain.push (CertificateOption::EMV(contents2)),
                         _ => return Err(Error::ParseIntError),
                     }
                 }
@@ -519,10 +527,10 @@ impl KeyBlockFields {
         self.key = secret.to_vec();
         return self;
     }
-    pub fn get_secret ( &mut self ) -> &[u8]  {
+    pub fn get_secret ( &self ) -> &[u8]  {
         return &self.key;
     }
-    pub fn get_derivation_allowed ( &self ) -> Result<Vec<DerivationAllowed>> {
+    pub fn get_derivation_allowed ( &self ) -> Result<Vec<DerivationAllowed<'_>>> {
         let o = self.get_optional_block_by_id(&OptionalKeyBlockId::DA_DERIVATION_ALLOWED)?;
         let mut rv = Vec::<DerivationAllowed>::new();
         if &o[0..2] != "01" { return Err(Error::UnknownVersion)}
@@ -537,7 +545,7 @@ impl KeyBlockFields {
         }
         return Ok(rv);
     }
-    pub fn get_hmac_hash (&self ) -> Result<HmacHashType> {
+    pub fn get_hmac_hash (&self ) -> Result<HmacHashType<'_>> {
         return Ok(HmacHashType(self.get_optional_block_by_id(&OptionalKeyBlockId::HM_HMAC_HASH_ALGORITHM)?));
     }
 
@@ -613,7 +621,10 @@ impl<TKeyBlockCrypto, const ID: char> KeyInit for KeyBlockFactory<TKeyBlockCrypt
 }
 
 impl<TKeyBlockCrypto, const ID: char> KeyBlockFactory<TKeyBlockCrypto, ID>
-    where TKeyBlockCrypto: KeySizeUser + BlockSizeUser + AeadCore + AeadMutInPlace + KeyInit
+    where TKeyBlockCrypto: BlockSizeUser + aead::AeadCore + aead::AeadInOut + aead::KeyInit, //+ aead_old::AeadCore,
+            TKeyBlockCrypto: key_block_crypto::BlockAligned
+    // where TKeyBlockCrypto: aead_old::KeySizeUser + BlockSizeUser + aead_old::AeadCore + aead_old::AeadInPlace + aead_old::KeyInit,
+    //TKeyBlockCrypto::NonceSize: cipher_old::ArrayLength<u8> + kems::ArraySize,
 {
     /// Function to allow the manual selection of a random number generator to be used during padding creation
     /// Defaults to the getrandom::getrandom function which uses the OS RNG    
@@ -630,7 +641,8 @@ impl<TKeyBlockCrypto, const ID: char> KeyBlockFactory<TKeyBlockCrypto, ID>
 
     /// Create an encrypted and MACd message which can be passed over potentially insecure communications or stored.
     /// Output is an ascii string containing the plaintext header, encryped secret value and a MAC
-    pub fn wrap(&mut self, block: &mut KeyBlockFields) -> Result<String> {
+    pub fn wrap(&mut self, block: &mut KeyBlockFields) -> Result<String> 
+    {
         block.set_version(KeyBlockVersion(ID));
         
         /* Pad optional blocks to be a multiple of cipher block size */
@@ -643,24 +655,77 @@ impl<TKeyBlockCrypto, const ID: char> KeyBlockFactory<TKeyBlockCrypto, ID>
         /* Form confidential data field */
         let mut confidential_data = self.create_confidential_data2(&block);
 
-        block.set_key_block_length ( block.fixed_header.len() + block.optional_blocks_str.len() + confidential_data.len()*2  + TKeyBlockCrypto::TagSize::to_usize()*2)?;
+        block.set_key_block_length ( block.fixed_header.len() + block.optional_blocks_str.len() + confidential_data.len()*2  + <TKeyBlockCrypto as aead::AeadCore>::TagSize::USIZE*2)?;
 
-        let mac = self.keyblockcrypto.encrypt_in_place_detached(
-                &GenericArray::<u8, TKeyBlockCrypto::NonceSize>::clone_from_slice(&block.fixed_header),
+        //let mac = self.keyblockcrypto.encrypt_in_place_detached(
+        let mac = self.keyblockcrypto.encrypt_inout_detached(
+                //&GenericArray::<u8, TKeyBlockCrypto::NonceSize>::clone_from_slice(&block.fixed_header),
+                &block.fixed_header.as_slice().try_into().unwrap(),
                 block.optional_blocks_str.as_bytes(),
-                &mut confidential_data
-        );
+                confidential_data.as_mut_slice().into()
+        ).unwrap();
 
-        match mac {
-            Err(_) => Err(Error::IntegrityCheckFailed),
-            Ok(_) => Ok(format!("{}{}{}{}", std::str::from_utf8(&block.fixed_header)?, block.optional_blocks_str, hex::encode_upper(confidential_data), hex::encode_upper(&mac.unwrap()))),
-        }
-        
+        return Ok(format!("{}{}{}{}", std::str::from_utf8(&block.fixed_header)?, block.optional_blocks_str, hex::encode_upper(confidential_data), hex::encode_upper(&mac)));
+       
     }
+
+    //
+    /// Function to build an unencrypted key block, can then be passed to AEAD functions for encryption and MAC
+    /// 
+    pub fn assemble ( &mut self, block: &mut KeyBlockFields) -> Vec<u8>
+    {
+        block.set_version(KeyBlockVersion(ID));
+        
+        /* Pad optional blocks to be a multiple of cipher block size */
+        let block_size = TKeyBlockCrypto::block_size();
+        if block.optional_blocks_str.len() % block_size > 0 {
+            let paddinglen = ( block_size*2 - block.optional_blocks_str.len() % block_size - 4 ) % block_size;
+            block.add_optional_block("PB", &"0".repeat(paddinglen));
+        }
+
+        let confidential_data = self.create_confidential_data2(&block);
+        block.set_key_block_length ( block.fixed_header.len() + block.optional_blocks_str.len() + confidential_data.len()*2  + <TKeyBlockCrypto as aead::AeadCore>::TagSize::to_usize()*2).unwrap();
+        
+
+        [block.fixed_header.as_slice(), block.optional_blocks_str.as_bytes(), confidential_data.as_slice()].concat()
+    }
+
+    // Function which accepts an assembled, plaintext key block and encrypts
+    pub fn encrypt ( &mut self, assembled_block: &[u8]) -> Result<String>
+    {
+        let mut keyblock = KeyBlockFields::new();
+
+        keyblock.fixed_header.clone_from_slice(&assembled_block[0..16]);
+
+        let optional_len = 2*assembled_block.len() + <TKeyBlockCrypto as aead::AeadCore>::TagSize::to_usize()*2 /*MAC len */- keyblock.get_key_block_length()? /* Total length from header*/ - 16 /* Header len */ ;
+
+        if optional_len > assembled_block.len() {
+            return Err(Error::InvalidDataSize)
+        }
+        // if keyblock.get_key_block_length()? != assembled_block.len() {
+        //     return Err(Error::InvalidDataSize)
+        // }
+
+        //let optionallen = self.parse_optional_blocks ( &String::from_utf8(assembled_block[16..].to_vec()).unwrap(), keyblock.get_num_optional_blocks()? )?;
+        let mut confidential_data = assembled_block[optional_len+16..].to_vec();
+
+        //let mac = self.keyblockcrypto.encrypt_in_place_detached(
+        let mac = self.keyblockcrypto.encrypt_inout_detached(
+                //&GenericArray::<u8, TKeyBlockCrypto::NonceSize>::clone_from_slice(&keyblock.fixed_header),
+                keyblock.fixed_header.as_slice().try_into().unwrap(),
+                &assembled_block[16..16+optional_len],
+                confidential_data.as_mut_slice().into()
+        ).unwrap();
+        return Ok(format!("{}{}{}{}", std::str::from_utf8(&keyblock.fixed_header)?, keyblock.optional_blocks_str, hex::encode_upper(confidential_data), hex::encode_upper(&mac)));
+    }
+
 
     /// Verify an encrypted key block and decrypt the secret key.
     /// Output is a KeyBlockFields struct and the individual get functions can be used to extract the different fields
-    pub fn unwrap(&mut self, assembledblock: &str) -> core::result::Result<KeyBlockFields, Error> {
+    pub fn unwrap(&mut self, assembledblock: &str) -> core::result::Result<KeyBlockFields, Error> 
+    where //<TKeyBlockCrypto as aead_old::AeadCore>::NonceSize: aead_old::generic_array::ArrayLength<u8>
+
+    {
         let mut keyblock = KeyBlockFields::new();
 
         keyblock.fixed_header.clone_from_slice(&assembledblock.as_bytes()[0..16]);
@@ -673,16 +738,20 @@ impl<TKeyBlockCrypto, const ID: char> KeyBlockFactory<TKeyBlockCrypto, ID>
         
         keyblock.optional_blocks_str = assembledblock[16..16+optionallen].to_owned();
        
-        let maclength = TKeyBlockCrypto::TagSize::to_usize()*2;
+        let maclength = <TKeyBlockCrypto as aead::AeadCore>::TagSize::USIZE*2;
 
         let mut confidential_data = hex::decode(&assembledblock[16+optionallen..assembledblock.len()-maclength])?;
         let mac = hex::decode(&assembledblock[assembledblock.len()-maclength..assembledblock.len()])?;
        
-        let res = self.keyblockcrypto.decrypt_in_place_detached(
-            &GenericArray::<u8, TKeyBlockCrypto::NonceSize>::clone_from_slice(&keyblock.fixed_header),
+        //let res = self.keyblockcrypto.decrypt_in_place_detached(
+        let res = self.keyblockcrypto.decrypt_inout_detached(
+            //&GenericArray::<u8, TKeyBlockCrypto::NonceSize>::clone_from_slice(&keyblock.fixed_header),
+            //&Array::clone_from_slice(&keyblock.fixed_header),
+            keyblock.fixed_header.as_slice().try_into().unwrap(),
             &keyblock.optional_blocks_str.as_bytes(),
-            &mut confidential_data,
-            &GenericArray::<u8, TKeyBlockCrypto::TagSize>::clone_from_slice(&mac),
+            confidential_data.as_mut_slice().into(),
+            //&aead_old::generic_array::GenericArray::<u8, TKeyBlockCrypto::TagSize>::clone_from_slice(&mac),
+            mac.as_slice().try_into().unwrap()
         );
     
         match res {
@@ -690,15 +759,90 @@ impl<TKeyBlockCrypto, const ID: char> KeyBlockFactory<TKeyBlockCrypto, ID>
             Ok(_) => (),
         }
 
-        let keylen = u16::from_be_bytes(confidential_data[0..2].try_into().unwrap()) as usize;
+        let keylen = u16::from_be_bytes(confidential_data[0..2].try_into()?) as usize;
         keyblock.set_secret(&confidential_data[2..2+keylen/8]);
 
         return Ok(keyblock);
         
     }
 
+    pub fn disassemble (&mut self, assembled_block: &[u8]) -> core::result::Result<KeyBlockFields, Error>
+    {
+        let mut keyblock = KeyBlockFields::new();
 
-    fn create_confidential_data2 (&self, keyblock: &KeyBlockFields) -> Vec<u8> {
+        keyblock.fixed_header.clone_from_slice(&assembled_block[0..16]);
+        
+        println! ( "header={}", String::from_utf8(assembled_block[0..16].to_vec()).unwrap());
+
+        let optional_len = 2*assembled_block.len() + <TKeyBlockCrypto as aead::AeadCore>::TagSize::USIZE*2 /*MAC len */ + 16 /* Header len */ - keyblock.get_key_block_length()? /* Total length from header*/ ;
+
+        // if keyblock.get_key_block_length()? != assembled_block.len() {
+        //     return Err(Error::InvalidDataSize)
+        // }
+        
+        //let optionallen = self.parse_optional_blocks ( &assembled_block[16..], keyblock.get_num_optional_blocks()? )?;
+        
+        keyblock.optional_blocks_str = String::from_utf8(assembled_block[16..16+optional_len].to_vec()).unwrap();
+       
+        //let maclength = TKeyBlockCrypto::TagSize::to_usize()*2;
+
+        let confidential_data = &assembled_block[16+optional_len..];
+        //let keylen = u16::from_be_bytes(confidential_data[0..2].try_into()?) as usize;
+        keyblock.set_secret(&confidential_data);
+        
+        Ok(keyblock)
+    }
+
+    // Decrypt a key block and return a vector contianing the plaintext header concatenated with the plaintext key
+    pub fn decrypt(&mut self, encrypted_block: &[u8]) -> core::result::Result<Vec<u8>, Error>
+    {
+        let assembledblock = String::from_utf8(encrypted_block.to_vec()).unwrap();
+
+        println! ( "encrypted_block={}", assembledblock);
+        let mut keyblock = KeyBlockFields::new();
+        keyblock.fixed_header.clone_from_slice(&encrypted_block[0..16]);
+        
+        if keyblock.get_key_block_length()? != encrypted_block.len() {
+            return Err(Error::InvalidDataSize)
+        }
+                
+        let optionallen = self.parse_optional_blocks ( &assembledblock[16..], keyblock.get_num_optional_blocks()? )?;
+
+        keyblock.optional_blocks_str = assembledblock[16..16+optionallen].to_owned();
+        
+       
+        let maclength = <TKeyBlockCrypto as aead::AeadCore>::TagSize::to_usize()*2;
+
+        let mut confidential_data = hex::decode(&assembledblock[16+optionallen..assembledblock.len()-maclength])?;
+        let mac = hex::decode(&assembledblock[assembledblock.len()-maclength..assembledblock.len()])?;
+       
+        //let res = self.keyblockcrypto.decrypt_in_place_detached(
+        let res = self.keyblockcrypto.decrypt_inout_detached(
+            //&GenericArray::<u8, TKeyBlockCrypto::NonceSize>::clone_from_slice(&keyblock.fixed_header),
+            //&Array::clone_from_slice(&keyblock.fixed_header),
+            keyblock.fixed_header.as_slice().try_into().unwrap(),
+            &keyblock.optional_blocks_str.as_bytes(),
+            confidential_data.as_mut_slice().into(),
+            //&aead_old::generic_array::GenericArray::<u8, TKeyBlockCrypto::TagSize>::clone_from_slice(&mac),
+            &Array::try_from(mac.as_slice()).unwrap()
+        );
+    
+        match res {
+            Err(_) => return Result::Err(Error::IntegrityCheckFailed),
+            Ok(_) => (),
+        }
+
+        let keylen = u16::from_be_bytes(confidential_data[0..2].try_into()?) as usize;
+        //keyblock.set_secret(&confidential_data[2..2+keylen/8]);
+
+        println! ( "decrypted_block_len={}", 16+optionallen + keylen/8);
+
+        return Ok([&encrypted_block[0..16+optionallen], &confidential_data[2..2+keylen/8]].concat());
+    }
+
+    fn create_confidential_data2 (&self, keyblock: &KeyBlockFields) -> Vec<u8> 
+    
+    {
         
         let mut raw_confidential_data = Vec::new();
         raw_confidential_data.extend ((( keyblock.key.len() * 8 )as u16 ).to_be_bytes());
@@ -715,8 +859,11 @@ impl<TKeyBlockCrypto, const ID: char> KeyBlockFactory<TKeyBlockCrypto, ID>
                 0 
             };
 
-        if TKeyBlockCrypto::CiphertextOverhead::to_usize() > 1 {
-            paddinglen += TKeyBlockCrypto::CiphertextOverhead::to_usize() - ((keyblock.key.len() + paddinglen +2 ) % TKeyBlockCrypto::CiphertextOverhead::to_usize());
+        // if TKeyBlockCrypto::CiphertextOverhead::to_usize() > 1 {
+        //     paddinglen += TKeyBlockCrypto::CiphertextOverhead::to_usize() - ((keyblock.key.len() + paddinglen +2 ) % TKeyBlockCrypto::CiphertextOverhead::to_usize());
+        // }
+        if TKeyBlockCrypto::IS_BLOCK_ALIGNED {
+            paddinglen += TKeyBlockCrypto::BlockSize::USIZE - ((keyblock.key.len() + paddinglen +2 ) % TKeyBlockCrypto::BlockSize::USIZE);
         }
 
         if paddinglen > 0 {

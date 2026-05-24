@@ -1,8 +1,6 @@
 use keyblock::{tr34::{TR34Signed, TR34Enveloped}, tr34openssl::{TR34DecryptOpenssl, TR34VerifyOpenssl}};
 
 
-pub mod fromtr34;
-
 fn get_kdh_1_pub_key_ec () -> openssl::pkey::PKey<openssl::pkey::Public>
 {
     let cont = std::fs::read_to_string("openssltests/eckey.cert").unwrap();
@@ -25,8 +23,8 @@ fn get_kdh_1_priv_key_ec() -> openssl::pkey::PKey<openssl::pkey::Private>
 fn get_kdh_issuer_and_serial() -> cms::cert::IssuerAndSerialNumber {
     let cert = <cms::cert::x509::Certificate as der::Decode>::from_der(&get_kdh_1_cert_ec().to_der().unwrap()).unwrap();
     return cms::cert::IssuerAndSerialNumber {
-        issuer: cert.tbs_certificate.issuer, 
-        serial_number: cert.tbs_certificate.serial_number};
+        issuer: cert.tbs_certificate().issuer().clone(), 
+        serial_number: cert.tbs_certificate().serial_number().clone()};
 }
 fn get_krd_cert_ec () -> openssl::x509::X509
 {
@@ -50,16 +48,19 @@ fn get_krd_priv_key_ec () -> openssl::pkey::PKey<openssl::pkey::Private>
 fn get_krd_issuer_and_serial() -> cms::cert::IssuerAndSerialNumber {
     let cert = <cms::cert::x509::Certificate as der::Decode>::from_der(&get_krd_cert_ec().to_der().unwrap()).unwrap();
     return cms::cert::IssuerAndSerialNumber {
-        issuer: cert.tbs_certificate.issuer, 
-        serial_number: cert.tbs_certificate.serial_number};
+        issuer: cert.tbs_certificate().issuer().clone(), 
+        serial_number: cert.tbs_certificate().serial_number().clone()};
 }
 
 #[test]
 fn verify_ec_signed_and_encrypted_command_line () {
     let cont = std::fs::read_to_string("openssltests/signed_and_encrypted.pem").unwrap();
-    let pem = pem::parse(cont).unwrap();
+    //let pem = pem::parse(cont).unwrap();
+    let (_,doc) = der::Document::from_pem(&cont).unwrap();
 
-    let key_token = keyblock::tr34::TR34KeyToken::from_der(pem.contents()).unwrap();
+    //let key_token = keyblock::tr34::TR34KeyToken::from_der(pem.contents()).unwrap();
+    let key_token = keyblock::tr34::TR34KeyToken::from_der(doc.as_bytes()).unwrap();
+
 
     let verify_with_kdh_1 = TR34VerifyOpenssl::new(|issuer_id| {
         assert! ( issuer_id == &cms::signed_data::SignerIdentifier::IssuerAndSerialNumber(get_kdh_issuer_and_serial()));
@@ -144,8 +145,8 @@ fn build_and_verify() {
                 _ => panic!("unhandled enum type"),
             };
             let kdrd_cert = <cms::cert::x509::Certificate as der::Decode>::from_der(&get_kdh_1_cert_ec().to_der().unwrap()).unwrap();
-            assert! ( signer_issuer_and_serial_number.issuer == kdrd_cert.tbs_certificate.issuer);
-            assert! ( signer_issuer_and_serial_number.serial_number == kdrd_cert.tbs_certificate.serial_number);
+            assert! ( &signer_issuer_and_serial_number.issuer == kdrd_cert.tbs_certificate().issuer());
+            assert! ( &signer_issuer_and_serial_number.serial_number == kdrd_cert.tbs_certificate().serial_number());
 
             return get_kdh_1_pub_key_ec();
         }

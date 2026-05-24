@@ -1,0 +1,365 @@
+keyblock v0.1.0 (/Users/dave/Projects/keyblock)
+├── aead v0.6.0-rc.10
+│   ├── crypto-common v0.2.1
+│   │   ├── getrandom v0.4.2
+│   │   │   ├── cfg-if v1.0.4
+│   │   │   ├── libc v0.2.186
+│   │   │   └── rand_core v0.10.1
+│   │   ├── hybrid-array v0.4.11
+│   │   │   ├── ctutils v0.4.2
+│   │   │   │   ├── cmov v0.5.3
+│   │   │   │   └── subtle v2.6.1
+│   │   │   ├── subtle v2.6.1
+│   │   │   ├── typenum v1.20.0
+│   │   │   └── zeroize v1.8.2
+│   │   └── rand_core v0.10.1
+│   └── inout v0.2.2
+│       ├── block-padding v0.4.2
+│       │   └── hybrid-array v0.4.11 (*)
+│       └── hybrid-array v0.4.11 (*)
+├── aes v0.9.0
+│   ├── cipher v0.5.1
+│   │   ├── block-buffer v0.12.0
+│   │   │   └── hybrid-array v0.4.11 (*)
+│   │   ├── crypto-common v0.2.1 (*)
+│   │   └── inout v0.2.2 (*)
+│   ├── cpubits v0.1.1
+│   └── cpufeatures v0.3.0
+│       └── libc v0.2.186
+├── aes-kw v0.3.0
+│   ├── aes v0.9.0 (*)
+│   └── const-oid v0.10.2
+├── base64 v0.21.7
+├── cbc v0.2.0
+│   └── cipher v0.5.1 (*)
+├── cbc-mac v0.2.0
+│   ├── cipher v0.5.1 (*)
+│   └── digest v0.11.3
+│       ├── block-buffer v0.12.0 (*)
+│       ├── const-oid v0.10.2
+│       ├── crypto-common v0.2.1 (*)
+│       └── ctutils v0.4.2 (*)
+├── chrono v0.4.44
+│   ├── iana-time-zone v0.1.65
+│   │   └── core-foundation-sys v0.8.7
+│   └── num-traits v0.2.19
+│       [build-dependencies]
+│       └── autocfg v1.5.0
+├── cipher v0.5.1 (*)
+├── cmac v0.8.0
+│   ├── cipher v0.5.1 (*)
+│   ├── dbl v0.5.0
+│   │   └── hybrid-array v0.4.11 (*)
+│   └── digest v0.11.3 (*)
+├── cms v0.3.0-pre.2
+│   ├── const-oid v0.10.2
+│   ├── der v0.8.0
+│   │   ├── const-oid v0.10.2
+│   │   ├── der_derive v0.8.0 (proc-macro)
+│   │   │   ├── proc-macro2 v1.0.106
+│   │   │   │   └── unicode-ident v1.0.24
+│   │   │   ├── quote v1.0.45
+│   │   │   │   └── proc-macro2 v1.0.106 (*)
+│   │   │   └── syn v2.0.117
+│   │   │       ├── proc-macro2 v1.0.106 (*)
+│   │   │       ├── quote v1.0.45 (*)
+│   │   │       └── unicode-ident v1.0.24
+│   │   ├── flagset v0.4.7
+│   │   ├── pem-rfc7468 v1.0.0
+│   │   │   └── base64ct v1.8.3
+│   │   └── zeroize v1.8.2
+│   ├── spki v0.8.0
+│   │   └── der v0.8.0 (*)
+│   └── x509-cert v0.3.0-rc.4
+│       ├── const-oid v0.10.2
+│       ├── der v0.8.0 (*)
+│       └── spki v0.8.0 (*)
+├── const-oid v0.10.2
+├── ctr v0.10.0
+│   └── cipher v0.5.1 (*)
+├── der v0.8.0 (*)
+├── des v0.9.0
+│   └── cipher v0.5.1 (*)
+├── hex v0.4.3
+├── hex-literal v0.3.4 (proc-macro)
+├── kdfs v0.1.0 (/Users/dave/Projects/kdf_kem_ies/kdfs)
+│   ├── aead v0.6.0-rc.10 (*)
+│   ├── cipher v0.5.1 (*)
+│   ├── crypto-common v0.2.1 (*)
+│   ├── digest v0.11.3 (*)
+│   ├── hmac v0.13.0
+│   │   └── digest v0.11.3 (*)
+│   ├── hybrid-array v0.4.11 (*)
+│   ├── num-traits v0.2.19 (*)
+│   ├── sha1 v0.11.0
+│   │   ├── cfg-if v1.0.4
+│   │   ├── cpufeatures v0.3.0 (*)
+│   │   └── digest v0.11.3 (*)
+│   ├── sha2 v0.11.0
+│   │   ├── cfg-if v1.0.4
+│   │   ├── cpufeatures v0.3.0 (*)
+│   │   └── digest v0.11.3 (*)
+│   └── tiny-keccak v2.0.2
+│       └── crunchy v0.2.4
+├── kems v0.1.0 (/Users/dave/Projects/kdf_kem_ies/kems)
+│   ├── cipher v0.5.1 (*)
+│   ├── cmac v0.8.0 (*)
+│   ├── const-oid v0.9.6
+│   ├── crypto-bigint v0.7.3
+│   │   ├── cpubits v0.1.1
+│   │   ├── ctutils v0.4.2 (*)
+│   │   ├── getrandom v0.4.2 (*)
+│   │   ├── hybrid-array v0.4.11 (*)
+│   │   ├── num-traits v0.2.19 (*)
+│   │   ├── rand_core v0.10.1
+│   │   ├── subtle v2.6.1
+│   │   └── zeroize v1.8.2
+│   ├── digest v0.11.3 (*)
+│   ├── elliptic-curve v0.14.0-rc.28
+│   │   ├── base16ct v1.0.0
+│   │   ├── crypto-bigint v0.7.3 (*)
+│   │   ├── crypto-common v0.2.1 (*)
+│   │   ├── digest v0.11.3 (*)
+│   │   ├── hkdf v0.13.0
+│   │   │   └── hmac v0.13.0 (*)
+│   │   ├── hybrid-array v0.4.11 (*)
+│   │   ├── pem-rfc7468 v1.0.0 (*)
+│   │   ├── pkcs8 v0.11.0
+│   │   │   ├── der v0.8.0 (*)
+│   │   │   └── spki v0.8.0 (*)
+│   │   ├── rand_core v0.10.1
+│   │   ├── rustcrypto-ff v0.14.0-rc.1
+│   │   │   ├── rand_core v0.10.1
+│   │   │   └── subtle v2.6.1
+│   │   ├── rustcrypto-group v0.14.0-rc.1
+│   │   │   ├── rand_core v0.10.1
+│   │   │   ├── rustcrypto-ff v0.14.0-rc.1 (*)
+│   │   │   └── subtle v2.6.1
+│   │   ├── sec1 v0.8.1
+│   │   │   ├── base16ct v1.0.0
+│   │   │   ├── ctutils v0.4.2 (*)
+│   │   │   ├── der v0.8.0 (*)
+│   │   │   ├── hybrid-array v0.4.11 (*)
+│   │   │   ├── subtle v2.6.1
+│   │   │   └── zeroize v1.8.2
+│   │   ├── subtle v2.6.1
+│   │   └── zeroize v1.8.2
+│   ├── generic-array v1.4.1
+│   │   ├── hybrid-array v0.4.11 (*)
+│   │   ├── rustversion v1.0.22 (proc-macro)
+│   │   └── typenum v1.20.0
+│   ├── hex-literal v0.4.1
+│   ├── hmac v0.13.0 (*)
+│   ├── kdfs v0.1.0 (/Users/dave/Projects/kdf_kem_ies/kdfs) (*)
+│   ├── kem v0.3.0-pre.0
+│   │   ├── rand_core v0.6.4
+│   │   │   └── getrandom v0.2.17
+│   │   │       ├── cfg-if v1.0.4
+│   │   │       └── libc v0.2.186
+│   │   └── zeroize v1.8.2
+│   ├── primeorder v0.14.0-rc.7
+│   │   └── elliptic-curve v0.14.0-rc.28 (*)
+│   ├── rand v0.10.1
+│   │   ├── chacha20 v0.10.0
+│   │   │   ├── cfg-if v1.0.4
+│   │   │   └── rand_core v0.10.1
+│   │   ├── getrandom v0.4.2 (*)
+│   │   └── rand_core v0.10.1
+│   ├── rand_core v0.6.4 (*)
+│   ├── sha1 v0.11.0 (*)
+│   └── sha2 v0.11.0 (*)
+├── ml-dsa v0.1.0-rc.11
+│   ├── const-oid v0.10.2
+│   ├── crypto-common v0.2.1 (*)
+│   ├── ctutils v0.4.2 (*)
+│   ├── hybrid-array v0.4.11 (*)
+│   ├── module-lattice v0.2.3
+│   │   ├── ctutils v0.4.2 (*)
+│   │   ├── hybrid-array v0.4.11 (*)
+│   │   └── num-traits v0.2.19 (*)
+│   ├── pkcs8 v0.11.0 (*)
+│   ├── sha3 v0.11.0
+│   │   ├── digest v0.11.3 (*)
+│   │   └── keccak v0.2.0
+│   │       ├── cfg-if v1.0.4
+│   │       └── cpufeatures v0.3.0 (*)
+│   └── signature v3.0.0
+│       ├── digest v0.11.3 (*)
+│       └── rand_core v0.10.1
+├── ml-kem v0.2.3
+│   ├── hybrid-array v0.2.3
+│   │   └── typenum v1.20.0
+│   ├── kem v0.3.0-pre.0 (*)
+│   ├── rand_core v0.6.4 (*)
+│   └── sha3 v0.10.9
+│       ├── digest v0.10.7
+│       │   ├── block-buffer v0.10.4
+│       │   │   └── generic-array v0.14.7
+│       │   │       └── typenum v1.20.0
+│       │   │       [build-dependencies]
+│       │   │       └── version_check v0.9.4
+│       │   └── crypto-common v0.1.6
+│       │       ├── generic-array v0.14.7 (*)
+│       │       └── typenum v1.20.0
+│       └── keccak v0.1.6
+│           └── cpufeatures v0.2.17
+│               └── libc v0.2.186
+├── openssl v0.10.75
+│   ├── bitflags v2.11.1
+│   ├── cfg-if v1.0.4
+│   ├── foreign-types v0.3.2
+│   │   └── foreign-types-shared v0.1.1
+│   ├── libc v0.2.186
+│   ├── once_cell v1.21.4
+│   ├── openssl-macros v0.1.1 (proc-macro)
+│   │   ├── proc-macro2 v1.0.106 (*)
+│   │   ├── quote v1.0.45 (*)
+│   │   └── syn v2.0.117 (*)
+│   └── openssl-sys v0.9.115
+│       └── libc v0.2.186
+│       [build-dependencies]
+│       ├── cc v1.2.61
+│       │   ├── find-msvc-tools v0.1.9
+│       │   └── shlex v1.3.0
+│       ├── openssl-src v300.6.0+3.6.2
+│       │   └── cc v1.2.61 (*)
+│       ├── pkg-config v0.3.33
+│       └── vcpkg v0.2.15
+├── rsa v0.10.0-rc.18
+│   ├── const-oid v0.10.2
+│   ├── crypto-bigint v0.7.3 (*)
+│   ├── crypto-primes v0.7.0
+│   │   ├── crypto-bigint v0.7.3 (*)
+│   │   ├── libm v0.2.16
+│   │   └── rand_core v0.10.1
+│   ├── digest v0.11.3 (*)
+│   ├── pkcs1 v0.8.0-rc.4
+│   │   ├── der v0.8.0 (*)
+│   │   └── spki v0.8.0 (*)
+│   ├── pkcs8 v0.11.0 (*)
+│   ├── rand_core v0.10.1
+│   ├── signature v3.0.0 (*)
+│   ├── spki v0.8.0 (*)
+│   └── zeroize v1.8.2
+└── sha2 v0.11.0 (*)
+[dev-dependencies]
+├── aes-gcm v0.11.0-rc.3
+│   ├── aead v0.6.0-rc.10 (*)
+│   ├── aes v0.9.0 (*)
+│   ├── cipher v0.5.1 (*)
+│   ├── ctr v0.10.0 (*)
+│   ├── ghash v0.6.0
+│   │   └── polyval v0.7.1
+│   │       ├── cpubits v0.1.1
+│   │       ├── cpufeatures v0.3.0 (*)
+│   │       └── universal-hash v0.6.1
+│   │           ├── crypto-common v0.2.1 (*)
+│   │           └── ctutils v0.4.2 (*)
+│   └── subtle v2.6.1
+├── ecdsa v0.17.0-rc.16
+│   ├── der v0.8.0 (*)
+│   ├── digest v0.11.3 (*)
+│   ├── elliptic-curve v0.14.0-rc.28 (*)
+│   ├── rfc6979 v0.5.0
+│   │   ├── hmac v0.13.0 (*)
+│   │   └── subtle v2.6.1
+│   ├── signature v3.0.0 (*)
+│   ├── spki v0.8.0 (*)
+│   └── zeroize v1.8.2
+├── josekit v0.8.7
+│   ├── anyhow v1.0.102
+│   ├── base64 v0.22.1
+│   ├── flate2 v1.1.9
+│   │   ├── crc32fast v1.5.0
+│   │   │   └── cfg-if v1.0.4
+│   │   └── miniz_oxide v0.8.9
+│   │       ├── adler2 v2.0.1
+│   │       └── simd-adler32 v0.3.9
+│   ├── once_cell v1.21.4
+│   ├── openssl v0.10.75 (*)
+│   ├── regex v1.12.3
+│   │   ├── aho-corasick v1.1.4
+│   │   │   └── memchr v2.8.0
+│   │   ├── memchr v2.8.0
+│   │   ├── regex-automata v0.4.14
+│   │   │   ├── aho-corasick v1.1.4 (*)
+│   │   │   ├── memchr v2.8.0
+│   │   │   └── regex-syntax v0.8.10
+│   │   └── regex-syntax v0.8.10
+│   ├── serde v1.0.228
+│   │   ├── serde_core v1.0.228
+│   │   └── serde_derive v1.0.228 (proc-macro)
+│   │       ├── proc-macro2 v1.0.106 (*)
+│   │       ├── quote v1.0.45 (*)
+│   │       └── syn v2.0.117 (*)
+│   ├── serde_json v1.0.149
+│   │   ├── indexmap v2.14.0
+│   │   │   ├── equivalent v1.0.2
+│   │   │   └── hashbrown v0.17.0
+│   │   ├── itoa v1.0.18
+│   │   ├── memchr v2.8.0
+│   │   ├── serde_core v1.0.228
+│   │   └── zmij v1.0.21
+│   ├── thiserror v1.0.69
+│   │   └── thiserror-impl v1.0.69 (proc-macro)
+│   │       ├── proc-macro2 v1.0.106 (*)
+│   │       ├── quote v1.0.45 (*)
+│   │       └── syn v2.0.117 (*)
+│   └── time v0.3.47
+│       ├── deranged v0.5.8
+│       │   └── powerfmt v0.2.0
+│       ├── num-conv v0.2.1
+│       ├── powerfmt v0.2.0
+│       └── time-core v0.1.8
+├── json v0.12.4
+├── kdfs v0.1.0 (/Users/dave/Projects/kdf_kem_ies/kdfs) (*)
+├── kems v0.1.0 (/Users/dave/Projects/kdf_kem_ies/kems) (*)
+├── keyblock v0.1.0 (/Users/dave/Projects/keyblock) (*)
+├── p256 v0.14.0-rc.7
+│   ├── ecdsa v0.17.0-rc.16 (*)
+│   ├── elliptic-curve v0.14.0-rc.28 (*)
+│   ├── primefield v0.14.0-rc.9
+│   │   ├── crypto-bigint v0.7.3 (*)
+│   │   ├── crypto-common v0.2.1 (*)
+│   │   ├── rand_core v0.10.1
+│   │   ├── rustcrypto-ff v0.14.0-rc.1 (*)
+│   │   ├── subtle v2.6.1
+│   │   └── zeroize v1.8.2
+│   ├── primeorder v0.14.0-rc.7 (*)
+│   └── sha2 v0.11.0 (*)
+├── p521 v0.14.0-rc.7
+│   ├── base16ct v1.0.0
+│   ├── ecdsa v0.17.0-rc.16 (*)
+│   ├── elliptic-curve v0.14.0-rc.28 (*)
+│   ├── primefield v0.14.0-rc.9 (*)
+│   ├── primeorder v0.14.0-rc.7 (*)
+│   └── sha2 v0.11.0 (*)
+├── pem v2.0.1
+│   └── base64 v0.21.7
+├── pkcs12 v0.1.0
+│   ├── cms v0.2.3
+│   │   ├── const-oid v0.9.6
+│   │   ├── der v0.7.10
+│   │   │   ├── const-oid v0.9.6
+│   │   │   ├── der_derive v0.7.3 (proc-macro)
+│   │   │   │   ├── proc-macro2 v1.0.106 (*)
+│   │   │   │   ├── quote v1.0.45 (*)
+│   │   │   │   └── syn v2.0.117 (*)
+│   │   │   ├── flagset v0.4.7
+│   │   │   ├── pem-rfc7468 v0.7.0
+│   │   │   │   └── base64ct v1.8.3
+│   │   │   └── zeroize v1.8.2
+│   │   ├── spki v0.7.3
+│   │   │   └── der v0.7.10 (*)
+│   │   └── x509-cert v0.2.5
+│   │       ├── const-oid v0.9.6
+│   │       ├── der v0.7.10 (*)
+│   │       └── spki v0.7.3 (*)
+│   ├── const-oid v0.9.6
+│   ├── der v0.7.10 (*)
+│   ├── spki v0.7.3 (*)
+│   ├── x509-cert v0.2.5 (*)
+│   └── zeroize v1.8.2
+├── sec1 v0.8.1 (*)
+├── serde_json v1.0.149 (*)
+└── sha1 v0.11.0 (*)

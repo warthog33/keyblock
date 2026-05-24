@@ -1,2 +1,9 @@
 /target
 /Cargo.lock
+nexo_files/ecc.der
+.gitignore
+nexo_files/keyinjectionserver.cert
+nexo_files/*
+openssltests/*
+tr34_example_files/*
+x9.139_example_files/*

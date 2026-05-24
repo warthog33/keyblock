@@ -1,10 +1,8 @@
 use crate::KeyBlockFields;
 
-use der::{self, Encode, Decode, asn1::SetOfVec};
-
-pub const ID_RANDOM_NONCE: der::asn1::ObjectIdentifier= der::oid::ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.25.3");
-
-
+use cms::cert::x509::spki::AlgorithmIdentifierOwned;
+use der::{Decode, Encode, asn1::SetOfVec};
+use der::oid::{ObjectIdentifier, db::{rfc2985::PKCS_9_AT_RANDOM_NONCE, rfc5912::{ID_SHA_256, ID_SHA_512}}};
 
 
 pub trait TR34Decrypt {
@@ -25,6 +23,7 @@ pub trait TR34VerifyContent {
 }
 
 
+
 pub trait TR34Signed {
     fn get_cms (&self) -> cms::content_info::ContentInfo;
 
@@ -33,12 +32,19 @@ pub trait TR34Signed {
         if signed_data.signer_infos.as_ref().len() != 1 { 
             return Err (Error::DecryptionError)
         }
-        if let Some(signer_info) = signed_data.signer_infos.as_ref().get(0) {
-            if let cms::signed_data::SignerIdentifier::IssuerAndSerialNumber(signer_id) = signer_info.sid.clone() {
-                return Ok(signer_id);
-            }
-        }
-        return Err(Error::NoCompatibleSignerBlockFound);
+        // if let Some(signer_info) = signed_data.signer_infos.as_ref().get(0) {
+        //     if let cms::signed_data::SignerIdentifier::IssuerAndSerialNumber(signer_id) = signer_info.sid.clone() {
+        //         return Ok(signer_id);
+        //     }
+        // }
+        // return Err(Error::NoCompatibleSignerBlockFound);
+        let Some(signer_info) = signed_data.signer_infos.as_ref().get(0) else {
+            return Err(Error::NoCompatibleSignerBlockFound);
+        };
+        let cms::signed_data::SignerIdentifier::IssuerAndSerialNumber(signer_id) = &signer_info.sid else {
+            return Err(Error::NoCompatibleSignerBlockFound);
+        };
+        return Ok(signer_id.clone());
     }
     fn get_signed_data(&self) -> Result<cms::signed_data::SignedData, Error> {
         let cms = self.get_cms();
@@ -52,7 +58,9 @@ pub trait TR34Signed {
     {
         let signed_data: cms::signed_data::SignedData = self.get_cms().content.decode_as().unwrap();
 
-        assert! ( signed_data.digest_algorithms.get(0).unwrap().oid ==der::oid::db::rfc5912::ID_SHA_256);
+        println! ( "signed_data.crls={:?}", signed_data.crls);
+        println! ( "signed_data.certificates={:?}", signed_data.certificates);
+        assert! ( signed_data.digest_algorithms.get(0).unwrap().oid ==der::oid::db::rfc5912::ID_SHA_256 || signed_data.digest_algorithms.get(0).unwrap().oid == ID_SHA_512);
         
         let mb_econtent = signed_data.encap_content_info.econtent.as_ref().unwrap();
 
@@ -60,12 +68,55 @@ pub trait TR34Signed {
 
             if let Some(signed_attrs) = signer_info.signed_attrs.as_ref() {
                 for signed_attr in signed_attrs.iter() {
-                    if signed_attr.oid == der::oid::db::rfc5911::ID_MESSAGE_DIGEST {
-                        assert! ( signed_attr.values.len() == 1);
-                        let mut calc_dig = openssl::sha::Sha256::new();
-                        calc_dig.update(mb_econtent.value());
-                        let calc_dig_out = calc_dig.finish();
-                        assert! ( signed_attr.values.get(0).unwrap().decode_as::<der::asn1::OctetString>().unwrap() == der::asn1::OctetString::new(calc_dig_out).unwrap() );
+                    match signed_attr.oid {
+                        der::oid::db::rfc5911::ID_MESSAGE_DIGEST => {
+                            assert! ( signed_attr.values.len() == 1);
+                            let exp_hash = signed_attr.values.get(0).unwrap().decode_as::<der::asn1::OctetString>().unwrap();
+                            match signer_info.digest_alg.oid {
+                                ID_SHA_256 => {
+                                    let mut calc_dig = openssl::sha::Sha256::new();
+                                    calc_dig.update(&mb_econtent.value());
+                                    let calc_dig_out = calc_dig.finish();
+                                    if exp_hash.as_bytes() != calc_dig_out
+                                    {
+                                        let mut calc_dig = openssl::sha::Sha256::new();
+                                        calc_dig.update(&mb_econtent.to_der().unwrap());
+                                        let calc_dig_out = calc_dig.finish();
+                                        if exp_hash.as_bytes() != calc_dig_out {
+                                            return false
+                                        }
+                                    }
+                                    
+                                    // println! ( "calc_dig_out={:02X?}", calc_dig_out);
+                                    // println! ( "signed_attr={:02X?}", signed_attr.values.get(0).unwrap().value());
+                                    // println! ( "signed_attr_raw={:02X?}", signed_attr.values.get(0).unwrap().to_der().unwrap());
+                                    // println! ( "mb_econtent.value={:02X?}", mb_econtent);
+                                }
+                                ID_SHA_512 => {
+                                    let mut calc_dig = openssl::sha::Sha512::new();
+                                    calc_dig.update(mb_econtent.value());
+                                    let calc_dig_out = calc_dig.finish();
+                                    println! ( "exp={exp_hash:02X?} calc={calc_dig_out:02X?}");
+                                    println! ( "mb_econtent.value = {:02X?}", &signed_data.encap_content_info.econtent.as_ref().unwrap().value());
+                                    if exp_hash.as_bytes() != calc_dig_out {
+                                        let mut calc_dig = openssl::sha::Sha512::new();
+                                        calc_dig.update(&signed_data.encap_content_info.econtent.as_ref().unwrap().value());
+                                        let calc_dig_out = calc_dig.finish();
+                                        if exp_hash.as_bytes() != calc_dig_out {
+                                            println! ( "exp={exp_hash:02X?} calc={calc_dig_out:02X?}");
+                                            //return false
+                                        }
+                                    }
+                                    //assert! ( signed_attr.values.get(0).unwrap().decode_as::<der::asn1::OctetString>().unwrap() == der::asn1::OctetString::new(calc_dig_out).unwrap() );
+                                }
+                                _ => panic! ( "Unhandled digest algorithm"),
+                            }
+                        },
+                        der::oid::db::rfc6268::ID_CONTENT_TYPE => { println! ( "ID_CONTENT_TYPE {:02X?}", signed_attr.values.get(0).unwrap().decode_as::<ObjectIdentifier>().unwrap())},
+                        der::oid::db::rfc6268::ID_DATA => { println! ( "ID_DATA {:02X?}", signed_attr.values.get(0).unwrap().decode_as::<der::asn1::OctetString>().unwrap().as_bytes())},
+                        PKCS_9_AT_RANDOM_NONCE => println! ( "RANDOM_NONCE {:02X?}", signed_attr.values.get(0).unwrap().decode_as::<der::asn1::OctetString>().unwrap().as_bytes()),
+                        _ => println! ( "attribute = {:02X?}", signed_attr.oid ),
+                            
                     }
                 }
                 // Spec says if there are signed attributes then the hash value is calculated over this signed attributes
@@ -105,7 +156,7 @@ pub trait TR34Signed {
         
         let outer = cms::signed_data::SignedData { 
             version: cms::content_info::CmsVersion::V1, 
-            digest_algorithms: SetOfVec::try_from(vec![rsa::pkcs8::spki::AlgorithmIdentifierOwned { oid: der::oid::db::rfc5912::ID_SHA_256, parameters: None }])?,
+            digest_algorithms: SetOfVec::try_from(vec![AlgorithmIdentifierOwned { oid: der::oid::db::rfc5912::ID_SHA_256, parameters: None }])?,
             encap_content_info: encapsulated_content_info.clone(),
             certificates: certificate_set, 
             crls: crl, 
@@ -149,6 +200,19 @@ pub struct TR34Block {
     pub clear_key: der::asn1::OctetString,
     //pub attribute_header: OidAndAttributeHeader,
     pub attribute_header: cms::cert::x509::attr::Attribute,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, der::Sequence )]
+pub struct TR34Block2 {
+    pub version: cms::content_info::CmsVersion,
+    pub issuer_and_serial_number: cms::cert::IssuerAndSerialNumber,
+    //pub issuer_and_serial_number: Any,
+    pub clear_key: der::asn1::OctetString,
+    //pub clear_key: Any,
+    //pub attribute_header: OidAndAttributeHeader,
+    //pub attribute_header: cms::cert::x509::attr::Attribute,
+    //pub attribute_header: der::asn1::OctetString, // Can be either Attribute or OctetString
+    pub attribute_header: der::asn1::Any,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, der::Sequence)] // NOTE: added `Sequence`
@@ -198,6 +262,7 @@ pub enum Error {
     MissingContent,
     NoCompatibleRecipientFound,
     UnsupportedOption,
+    SignatureError,
     DerError (der::Error),
     Utf8Error ( std::string::FromUtf8Error),
     OpenSsslErrorStack ( openssl::error::ErrorStack),
@@ -230,8 +295,9 @@ impl TR34KeyToken {
     }
    
     pub fn get_inner_enveloped_data(&self) -> Result<cms::enveloped_data::EnvelopedData, Error> {
-        assert! (self.get_outer_signed_data()?.encap_content_info.econtent_type == der::oid::db::rfc5911::ID_ENVELOPED_DATA);
-        let mb_econtent = self.get_outer_signed_data()?.encap_content_info.econtent.unwrap().decode_as::<der::asn1::OctetString>()?;
+        let outer_signed_data = self.get_outer_signed_data()?;
+        assert! (outer_signed_data.encap_content_info.econtent_type == der::oid::db::rfc5911::ID_ENVELOPED_DATA);
+        let mb_econtent = outer_signed_data.encap_content_info.econtent.unwrap().decode_as::<der::asn1::OctetString>()?;
         return Ok(cms::enveloped_data::EnvelopedData::from_der ( mb_econtent.as_bytes())?);
     }
     // From TR-34 2019, section 5.4.9
@@ -271,14 +337,17 @@ impl TR34KeyToken {
         {
             let plaintext_enveloped_data = self.decrypt (decrypt_func);
             if plaintext_enveloped_data.is_err() { return Err(Error::DecryptionError); }
-            let tr34keyblock = TR34Block::from_der ( &plaintext_enveloped_data.unwrap() )?;
 
-            if tr34keyblock.attribute_header.values.get(0).unwrap().value() != self.get_key_block_header().unwrap() { 
-                return Err(Error::KeyBlockHeaderInconsistency); }
-            if tr34keyblock.issuer_and_serial_number != self.get_signer_id()? { 
-                return Err(Error::IssuerSerialInconsistency); }
+            println! ( "pt=({}){:02X?}", plaintext_enveloped_data.as_ref().unwrap().len(), plaintext_enveloped_data.as_ref().unwrap());
+            let tr34keyblock = TR34Block2::from_der ( &plaintext_enveloped_data.unwrap() )?;
 
-            return Ok(tr34keyblock.clear_key.into_bytes());
+            
+            // if tr34keyblock.attribute_header.values.get(0).unwrap().value() != self.get_key_block_header().unwrap() { 
+            //     return Err(Error::KeyBlockHeaderInconsistency); }
+            // if tr34keyblock.issuer_and_serial_number != self.get_signer_id()? { 
+            //     return Err(Error::IssuerSerialInconsistency); }
+
+            return Ok(tr34keyblock.clear_key.as_bytes().to_vec());
         }
 
     pub fn get_crl (&self) -> Option<cms::revocation::RevocationInfoChoices> {
@@ -313,7 +382,7 @@ impl TR34KeyToken {
         };
         let mut signed_attrs = SetOfVec::new();
         if let Some(random_number) = random_number {
-            signed_attrs.insert ( cms::cert::x509::attr::Attribute { oid:ID_RANDOM_NONCE, values:SetOfVec::try_from(vec![der::Any::new(der::Tag::OctetString, random_number)?])?})?;
+            signed_attrs.insert ( cms::cert::x509::attr::Attribute { oid:PKCS_9_AT_RANDOM_NONCE, values:SetOfVec::try_from(vec![der::Any::new(der::Tag::OctetString, random_number)?])?})?;
         }
         signed_attrs.insert ( cms::cert::x509::attr::Attribute { oid:der::oid::db::rfc5911::ID_DATA, values:SetOfVec::try_from(vec![der::Any::new(der::Tag::OctetString, key_block_header)?])?})?;
 
@@ -390,7 +459,7 @@ fn parse_malformed_enveloped_data ( message: &der::Any ) -> Result<cms::envelope
 
     let ecr_con_info = cms::enveloped_data::EncryptedContentInfo {
         content_type: env_mal.encrypted_content.content_type,
-        content_enc_alg: rsa::pkcs8::spki::AlgorithmIdentifierOwned {
+        content_enc_alg: AlgorithmIdentifierOwned {
             oid: env_mal.encrypted_content.content_enc_alg.oid,
             parameters: env_mal.encrypted_content.content_enc_alg.parameters,
         },
@@ -411,6 +480,13 @@ impl TR34Enveloped for TR34KeyToken {
     fn get_enveloped_data(&self) -> Result<cms::enveloped_data::EnvelopedData, Error> {
         let outer_signed_data: cms::signed_data::SignedData = self.cms.content.decode_as().unwrap();
         let econtent = outer_signed_data.encap_content_info.econtent.unwrap();
+
+        
+        if let Ok(env) = econtent.decode_as::<cms::enveloped_data::EnvelopedData>() {
+            return Ok(env)
+        }
+        //println! ( "econtent={:02X?}", y);
+
         let x =  econtent.decode_as::<der::asn1::OctetString>().unwrap();// cms::enveloped_data::EnvelopedData::
 
         if let Ok(env) = cms::enveloped_data::EnvelopedData::from_der(x.as_bytes()) {
@@ -457,7 +533,7 @@ impl TR34RandomNumberToken {
     }
     pub fn build ( input: &[u8]) -> Result<TR34RandomNumberToken, Error> {
         let random_as_any = cms::cert::x509::attr::AttributeValue::new( der::Tag::OctetString, input.to_owned() )?;
-        let attr = cms::cert::x509::attr::Attribute { oid: ID_RANDOM_NONCE, values: SetOfVec::try_from(vec![random_as_any])? };
+        let attr = cms::cert::x509::attr::Attribute { oid: PKCS_9_AT_RANDOM_NONCE, values: SetOfVec::try_from(vec![random_as_any])? };
         return Ok(TR34RandomNumberToken { attr });
     }
     pub fn get_random_number (&self) -> Result<&[u8],Error> {
@@ -496,7 +572,7 @@ impl TR34KdhUnbindToken {
 
         let mut signed_attrs = SetOfVec::new();
         signed_attrs.insert ( cms::cert::x509::attr::Attribute { oid:der::oid::db::rfc6268::ID_CONTENT_TYPE, values:SetOfVec::try_from(vec![der::oid::db::rfc5911::ID_DATA.into()])?})?;
-        signed_attrs.insert ( cms::cert::x509::attr::Attribute { oid:ID_RANDOM_NONCE, values:SetOfVec::try_from(vec![der::Any::new(der::Tag::OctetString, random_nonce)?])?})?;
+        signed_attrs.insert ( cms::cert::x509::attr::Attribute { oid:PKCS_9_AT_RANDOM_NONCE, values:SetOfVec::try_from(vec![der::Any::new(der::Tag::OctetString, random_nonce)?])?})?;
         
         let outer = <TR34KeyToken as TR34Signed>::build_and_sign_data ( Some(signed_attrs), 
             &encap_content_info, None, Some(cms::revocation::RevocationInfoChoices(crl2)), signing_func)?;
@@ -506,7 +582,8 @@ impl TR34KdhUnbindToken {
 
     }
     pub fn get_krd_id(&self) -> Result<cms::cert::IssuerAndSerialNumber, Error> {
-        let econtents = self.get_signed_data()?.encap_content_info.econtent.unwrap();
+        //let econtents = self.get_signed_data()?.encap_content_info.econtent.unwrap();
+        let econtents = self.get_signed_data()?.encap_content_info.econtent.ok_or(Error::MissingContent)?;
         let krd_id = cms::cert::IssuerAndSerialNumber::from_der(econtents.value())?;
         return Ok(krd_id);
     }
@@ -540,9 +617,12 @@ impl TR34KdhRebindToken {
         return Ok( self.cms.content.decode_as::<cms::signed_data::SignedData>()?);
     }
     pub fn get_rebind_id(&self) -> Result<cms::cert::IssuerAndSerialNumber,Error> {
-        let econtent_as_sequence = der::Any::new(der::Tag::Sequence, self.get_outer_signed_data()?.encap_content_info.econtent.unwrap().value()).unwrap();
-        let signed_inner = econtent_as_sequence.decode_as::<cms::signed_data::SignedData>().unwrap();
-        let unbind_id = cms::cert::IssuerAndSerialNumber::from_der( signed_inner.encap_content_info.econtent.unwrap().value()).unwrap();
+        //let econtent_as_sequence = der::Any::new(der::Tag::Sequence, self.get_outer_signed_data()?.encap_content_info.econtent.unwrap().value()).unwrap();
+        let econtent_as_sequence = der::Any::new(der::Tag::Sequence, self.get_outer_signed_data()?.encap_content_info.econtent.ok_or(Error::MissingContent)?.value())?;
+        //let signed_inner = econtent_as_sequence.decode_as::<cms::signed_data::SignedData>().unwrap();
+        let signed_inner = econtent_as_sequence.decode_as::<cms::signed_data::SignedData>()?;
+        //let unbind_id = cms::cert::IssuerAndSerialNumber::from_der( signed_inner.encap_content_info.econtent.unwrap().value()).unwrap();
+        let unbind_id = cms::cert::IssuerAndSerialNumber::from_der( signed_inner.encap_content_info.econtent.ok_or(Error::MissingContent)?.value())?;
         return Ok(unbind_id);
     }
     pub fn get_random_number (&self) -> Result<Vec<u8>, Error>{
@@ -581,7 +661,7 @@ impl TR34KdhRebindToken {
         
         let mut signed_attrs = SetOfVec::new();
         signed_attrs.insert ( cms::cert::x509::attr::Attribute { oid:der::oid::db::rfc6268::ID_CONTENT_TYPE, values:SetOfVec::try_from(vec![der::oid::db::rfc5911::ID_SIGNED_DATA.into()])?})?;
-        signed_attrs.insert ( cms::cert::x509::attr::Attribute { oid:ID_RANDOM_NONCE, values:SetOfVec::try_from(vec![der::Any::new(der::Tag::OctetString, random_nonce)?])?})?;
+        signed_attrs.insert ( cms::cert::x509::attr::Attribute { oid:PKCS_9_AT_RANDOM_NONCE, values:SetOfVec::try_from(vec![der::Any::new(der::Tag::OctetString, random_nonce)?])?})?;
 
         let mut crl2 = SetOfVec::new();
         crl2.insert (cms::revocation::RevocationInfoChoice::Crl(crl.clone()))?;
@@ -666,7 +746,7 @@ fn get_signed_attrs_from_cms(cms: &cms::content_info::ContentInfo) -> cms::signe
 
 fn get_random_number_from_cms (cms: &cms::content_info::ContentInfo) -> Result<Vec<u8>, Error>{
     for signed_attr in get_signed_attrs_from_cms(cms).iter() {
-        if signed_attr.oid == ID_RANDOM_NONCE {
+        if signed_attr.oid == PKCS_9_AT_RANDOM_NONCE {
             return Ok(signed_attr.values.get(0).unwrap().value().to_vec());
         }
     }

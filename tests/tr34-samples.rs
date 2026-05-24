@@ -1,10 +1,13 @@
-//use std::io::Read;
-use keyblock::{tr34::{self, TR34RandomNumberToken, TR34KdhRebindToken, TR34KeyToken, TR34CaUnbindToken, TR34CaRebindToken, TR34Signed, TR34Enveloped}, tr34openssl::{TR34VerifyOpenssl, TR34DecryptOpenssl, TR34SignOpenssl}};
-
-
+use der::{Encode, Decode, Sequence, Any, Length};
+use der::asn1::{ObjectIdentifier, OctetString, UtcTime};
+use der::oid::db::rfc2985::PKCS_9_AT_RANDOM_NONCE;
+use der::oid::db::rfc5911::{ID_MESSAGE_DIGEST, ID_CONTENT_TYPE, ID_AES_128_CBC, ID_DATA, ID_SIGNED_DATA};
+use der::oid::db::rfc5912::{ID_RSAES_OAEP, ID_MGF_1, ID_P_SPECIFIED, ID_SHA_256};
+use der::oid::db::rfc6268::{ID_ENVELOPED_DATA};
 use hex_literal::hex;
+use keyblock::tr34::{TR34CaRebindToken, TR34CaUnbindToken, TR34Enveloped, TR34KdhRebindToken, TR34KdhUnbindToken, TR34KeyToken, TR34RandomNumberToken, TR34Signed, UbtCaUnbind};
+use keyblock::tr34openssl::{TR34VerifyOpenssl, TR34DecryptOpenssl, TR34SignOpenssl};
 
-use der::{asn1::{ObjectIdentifier, OctetString, UtcTime}, Encode, Decode, Sequence, Any, EncodeValue, Length, oid::db::{rfc5911::{ID_MESSAGE_DIGEST, ID_CONTENT_TYPE, ID_AES_128_CBC, ID_DATA, ID_SIGNED_DATA}, rfc5912::{ID_SHA_1, ID_RSAES_OAEP, ID_MGF_1, ID_P_SPECIFIED, ID_SHA_256}, rfc6268::{ID_ENCRYPTED_DATA, ID_ENVELOPED_DATA}, rfc4519::COUNTRY_NAME}};
 
 
 /* Root key sample from TR-34 2019, B.2.1.1 */
@@ -64,60 +67,235 @@ pub const B_2_1_1_SAMPLE_ROOT_KEY_P12:&str = "-----BEGIN TR34_Sample_Root.p12---
         BQAEFLhrmQXPt3Sbw4Ji9BafLY45HuotBAiNGGVac2zxrw==\
         -----END TR34_Sample_Root.p12-----";
 
-pub const B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12:&str = "-----BEGIN TR34_Sample_CA_KDH.p12-----\
-        MIIJ4gIBAzCCCawGCSqGSIb3DQEHAaCCCZ0EggmZMIIJlTCCBBcGCSqGSIb3DQEH\
-        BqCCBAgwggQEAgEAMIID/QYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQYwDgQIvXwM\
-        ehwrXigCAggAgIID0Ji0UwmJtfKPsgkQUl/e59YOAHtuoS0Pk27Y64C5+CcEIGgs\
-        3aeKe2tT4vRmkgRqeh9XugOVcostysnCiIZoGAoEQ0L4grwL3ha+zjwawpBYWIio\
-        bXXpVlc6EfBuDTmFLtCPc2tOIK8DJVW9qjgu2JW7+VgipvgD51b+78p/vxAANj4E\
-        zB+gExsSzNe08bjY3mWzQ/Amvp/sMqMbWWFLIQBgIiXcJgW2/9vXuYql4gdv+kjX\
-        FhjTdtIKNzO7e+BX0JcQZDCUWNEAS1wjCfGh460EGv2Fg+J2yho0xnsHPKWRbbtN\
-        /TBwK22zXQv87SVg9GN70vkAIRhfOZKDRQHEWfX13IHu8g3X1K4/YVgFm8PA2a/g\
-        islgH5dtuIJe604ekApWMSevSWHn6j4ynBKGOQNlqKhEyuZOKDHCaAoX43Dp5N1G\
-        VRDVB4Vhh/iZwvGVg8AuA1taQZ0X3fB51VyujMUCej7Lmga7C0CK9fmKFfEW3b+n\
-        8sOySi7HBqILFBosvomcYEurcwjaobL4jLjDoS68KBwN4BisptWXLjleHpyVvzYg\
-        KZ1pbuKsvanu+81c1K/4Bj1AkRqqpVcDCTKT+O3uswZCI+ZypiMWtkyrv9iWA/5U\
-        auA0SMjRiaojO43r3MKXpLMBB79/YBh7dydSJkpWEm8apavz+kIolCd8HNusSkZ6\
-        b/GiZ7Ufqu9oneBLdnRiQG3Z5oZw+PnZKrbSxJ+SsYm2sPC+OquLRWV/2Lc9p5tF\
-        /8J3jEMopST+ajoBb5hXzUdb+v2YQDx52Dmm/kd6ZWZIga6TUecDqApHsSavSW9M\
-        0YpfkGKVGAHYKLRKWHurM+iT2V9l8CebSspWEHMf60o32cyPUicroZajG4vOQwYs\
-        qRGmU/kNdngCP8qm8uYi5DteUoLUkAGM92g/gdUX+yZ0ZOYBw7sjgxt1Z6p3RPAd\
-        ojeFqDgsqKo/UoeQcVKJTaatgtjrVwzfM1WD1IrTZEnOrlLIh0/f5c3HVmBJdlXJ\
-        Tq6RDojWbxoe94Jl8VTBi1RLnoBWRxjpQCMQ44lHwGupgfPxGx+gkmBDd5ZfuPIS\
-        Bf/1GmBI0W9dKwWabN6Mvsmb0EROxgoDKGkcz8Yopb78JtrFebhM4xMRqsIOUOm6\
-        Nx+tJygKb/5HAbjqFLgVNJtcyLCmXJYvKSvJFG3H4AdyFM6c5b3kDP6R2LyF8W1z\
-        KlMmb+adNctjxJmynFIVaoZjTasGsqW8shUNO/naVOKFXiED4Hnb3li+PqkgwC5L\
-        jxhDNzPyvFNC5LJi3jBrtD7/nES514/JsukA6l8wggV2BgkqhkiG9w0BBwGgggVn\
-        BIIFYzCCBV8wggVbBgsqhkiG9w0BDAoBAqCCBO4wggTqMBwGCiqGSIb3DQEMAQMw\
-        DgQIMiuHf/6V7GcCAggABIIEyKrEX0i7jU9ExMEHdeRAUflusbC9SqaJv2a1uHgF\
-        ge1Bf1ipK2L4TiClnqpAF8JkyK54FtQwrASXyx2HUpUAtKlTrjIhlcOYAD3O7WcI\
-        WL0M2/cOZnEc6lzZRLqM8GYP6hVaXoVknXr90MVS5llyV5SK6ETfDoOo4d7S+eKp\
-        ppiuYaYmRLdDEYxJ7J0+6vSbHEUq6en/v93XqZAU82LFF2s/fhHIwnxrORUnhMPv\
-        PXY43b2fITUQEfYCxv+WbTs1uoic3p0PmusH9F8ThMSGiSChryPelZvJKkv4ipKT\
-        zesg5Z6YnjkQvlwWAe/ZDZtAtSU6gG46nIuPIuq/PCwybXMW/AYR5BjBFDB6OFjw\
-        k+/s7kwTb+6yJbV1QPw6i9oPCpIV8ONoMzppldomqh0MVBEurrO0oQb0NMQOLfK5\
-        d6qTiMn/OsjG8qKN3/yW29gjFNNn1+6+9041+iYCFDRYuP6E/pjPpcN+QWikqcdb\
-        sLr5MeLN0sLIyHUpOSIE2h1i3gVajV92fo0X9tWafov8Nrz8gXZ8M9mzDhfNldCe\
-        j97g1m4ekTWcaQX7uwrhjwpeNZOGwKf8yrVM3gY8tEpuxiXICr23HkTBqVaO3OUU\
-        5EB+atCDJbw7MkKYtC7LhznglEY4lpiJXI1Bh60fAeBHXS8SKKDIBAUrLz6Rj/41\
-        GsM+8EweKgKs8Nl63NPh9jbC8uKRH1xUuCpH/YzHWBjaJZz7yNFjurSu9m09k/LM\
-        XBGX0EPNqX2TbnpKi7fCRfG5jCFU5amoEQhyEmv7cGZzypy5FvQ/L83IP1qCHPNA\
-        BdoewleJ3f8WVAiEid6sLRlD4Ph0UkkS4b+fazneUdazwQNFnmPRv+REXuChvxvm\
-        AwMLeTX4VpML5zAKdfFJL1VSBznhMF6Hxb7mBZ5yNIbCOKR9jL8xRXQQ3J1oqB9q\
-        yvnoGGfNxFEor4Tfh08F9Ux/tIU70iVC+0tx6+AbjWkdWHksVZbXHaqKGPTzRHa5\
-        6UFOqit1EIsYfTPmgIqX1sUmZvgNnq226looXnOqsxzkaYyWb8MdgM+PCrANVTf/\
-        TVZNz6U/elL561AZa3wVv7JkwuIVC1cSU+Xv+nPp7lNrmBupPiwEyhHXt62Gqcvi\
-        D/SHNswjUGE/SUfXdqhAWeZ4m6jx6unpvRP+8dItN1i+6hguF/xZyDDxJFcdL33A\
-        tPDyhTkEWsS9YJwA1lP7pWzFSzyv98CwR0rrj1jWu2sezNapB3mb+dy637mVjEWZ\
-        CBCIhJoZ6oVzkflSUtAr2e5EcTPlFSKVO8BX9GLpnFvrJ+j/4TMFi+QEsodfuZto\
-        330hJfdm6RL2X0/UzkyaiT1/vB4g+uKSjB0jW2AapgQeiIjsqvvvyfB4XSnMp0mm\
-        EfTZI/34UCYi0sOTcBJn7qkyH4Fjsfp0pdXf8UTcSATHsfwIEirYYNjmbmzreMvM\
-        RdwwC/ChjqmdntK4tqu2y+zEa6G4DN0iEzI5trW8+GArs6FyUUe/VMEKyIw37B/V\
-        w6FMEu7FQ+OcwcIXAkDrzoFPZqJaPq94iknJ63KU6tZ1LRB8VR6q1viRJ+4arBk+\
-        WRJYCZXtCklP4YYT8Td4g1jBiQWM9Ga34DPFhfWOR/pcW6g1DrXQgsIgTDFaMCMG\
-        CSqGSIb3DQEJFTEWBBTyv2wv2/zrEDcxFtrPOPh/scfrdTAzBgkqhkiG9w0BCRQx\
-        Jh4kAFQAUgAzADQAIABTAGEAbQBwAGwAZQAgAEMAQQAgAEsARABIMC0wITAJBgUr\
-        DgMCGgUABBRPyXcFvcYXJPrGAZx43x8hC30wzgQIfTyWDGxHDAU=\
+// Modified version from TR-34 spec which uses AES encryption in place of RC4 
+// This has the advantage that openssl can open the file without needing legacy support and
+// struggling
+// /usr/bin/openssl pkcs12 -in b.2.1.1.root.p12.der -out test.pem -aes128 -passin pass:TR34 -passout pass:TR34
+// /usr/bin/openssl pkcs12 -in test.pem -export -passin pass:TR34 -passout pass:TR34 -descert | base64 -w 64
+pub const B_2_1_1_SAMPLE_ROOT_KEY_P12_2:&str = "-----BEGIN TR34_Sample_Root.p12-----\n\
+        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\n\
+        -----END TR34_Sample_Root.p12-----";
+
+
+
+
+        // MIIJgQIBAzCCCUcGCSqGSIb3DQEHAaCCCTgEggk0MIIJMDCCA+cGCSqGSIb3DQEH\n\
+        // BqCCA9gwggPUAgEAMIIDzQYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQYwDgQIWdgN\n\
+        // wX9rXKMCAggAgIIDoDgekvel63Z+QgXUaB8f7fldU5Je9Wd0w/rQzR+G4jX/k0u1\n\
+        // a7F3DJhjW7nO1nLmFWIzTP48+vwZvYz1tI0Qgm5k9R6EMEIvRT3AGAu/MSBm9DZ0\n\
+        // evUPaf8ieo3F0f9mjdZvdYPk0GkAyMN4CYcBpEYpV+kN3yKQH1E8hTq07CHhFrZY\n\
+        // p7gQxXyvIWhd+lfZqgeJiK+ZFOlVHRg8ACNieNxbbGEPR9Ee5PMyNf0miOkL918t\n\
+        // i9ocI3Z1yiH0qLNQHuQNXAiNDWFHTTYFCedXCt+F3893Iu6f2TQ0E+axfDXfwcBc\n\
+        // Gb0JNZwAIaBo+0t/ag+QvtMD2H1a/nGtL88nDu0Qq3MiMhJ8voIJ/NFXSECVJ0KD\n\
+        // W2ZAXj0Eel5l1/Lz3mduOfainyfGI3vkS34NpYFv0AenQTsc2VYsDtBg+7nFvDuP\n\
+        // n7x3ecb/p/hhB3qFotyTiacYuYvg0Yal3iKlm/m1LsKed3WL5/ZeXD/tq8ppEWe9\n\
+        // J++FMPkF4T2dwhCWxzRsh3mv70fwlvHegKfPm11XJl8LmVOLQLJ+WkvnpAKjS+kK\n\
+        // UGNi7WryAGFEer7aGrO4+mHjsXxFDqW8lykf7COJnGE/FoPngKKVqlfgeQZRtuJm\n\
+        // LKv8WsMjCuWT9CvUflhsiVgwWzlD9/0No1pNKasv8M6aXbc7Mle3O1v0oTEcqRi/\n\
+        // EHgwhjk9qb+SYmChUJ9w/zyNVrA6kPURXruGYASAWf6FKBj3urUsPUlnyg8brZkT\n\
+        // CXoul7fzSdVGG+RxZ8x45fNBr5ywIqUN9OZGwvRc0UvYSf5xpP2qmXXhYjAAqex+\n\
+        // 9sg+4GFOtBbIjvIeVX0DD+eHNWb72LKImBWewM2X6eTQN9gh5mUZELYVOHzhMbbY\n\
+        // prvGlhcTvl/dPGq0tnwbaAPPbtQmGi62NjcIzQQxlOyVLgVuJZfgRc7K7WJMPD7f\n\
+        // rstxUtrEvhoONkbqKWVRybPe7XvnDm6JhWooammgXHmlOKq6eTfVNcG6YKRr9dZB\n\
+        // km8YhNjxiwEM4h4Z2pSgqAmcJ85O+nDgdTnxK4REgxGd0fMgu88N0vheTBvuNwQD\n\
+        // +Gb/BqIC/uW6yIlo+7UPuRPSz0t5LsAqZ09ajrYwdcWOHVeuypJM3WZDBW6EKwOp\n\
+        // Wyo1drlyXM7dbmiDZF60Ms7Z7sHb62aQdwhDMIm/3UwAx8r4Tkh4kaItRlXJwC7f\n\
+        // BgWfSFe/i4g9naelgQaaqbEE+Ql/d0w+MysJjjIwggVBBgkqhkiG9w0BBwGgggUy\n\
+        // BIIFLjCCBSowggUmBgsqhkiG9w0BDAoBAqCCBO4wggTqMBwGCiqGSIb3DQEMAQMw\n\
+        // DgQIwvp0siym7S0CAggABIIEyCU22sSZaeBTLmBDtWNDdQqnxzpJFx/w6Ss/XdMh\n\
+        // DSxr6W2KBECwtqaRmCQpNqADQkk9xv5yKCzyHZ3TfpWvVHWMytD+JAS9/JS5a5ps\n\
+        // y63VTrnttEQLfVQeY8qVKkd+wA6QQp9WhckRI+UmR+0sJCpH7odMVpVLBqm1r8gU\n\
+        // IXwmktt2vBovc3pcx5DFsoJOCzQQ6iMsRTjTRKN5KXN7Kh67SspQW/d4KFiXNUPu\n\
+        // NeJvRTtwRI6BOptD/uIsZYKMTw1LcTQcIJiTmQAv37dac2pCU8BLwIpGndskyqeL\n\
+        // VJENgT3FtGAb6AHD/b4qDkYIJ5Xbek4xg/AlU6BIo+sy36HSB4XCHdFQtOylwiwu\n\
+        // LzIL2Rd9ONb10QGa1OWUFBLoIj9LNVE8lAbO8mGPmF2hYxmW81EBrwYsAlBnbqvZ\n\
+        // JIk14f2aA5J8yf//HFSLj00gviCgLglneRRuErR5yzccEeF1fVcpWu3Yyn46CCVF\n\
+        // sLRiKWx+p5BUEvBCgawAaKxGpXmmIhRS1wzuK4sFaLHST9BQya5z/NcxDYcFmHcq\n\
+        // xc4KT7oq8aeHnc66NuhumM40Dptrdnxkc9V5XoFmQ6f4EMEV3oxsOlKxVWt/4wB6\n\
+        // 3eoGx9usCGbOJUvOh6qmPaCYJymRC/W0X7nfcN9JisMpMrrx1YZsyHDOZLBuUFma\n\
+        // j/3ocAAysBDhk3leeK8ei6vFgTnMN4cz7GvplYzvhhrn8rtqfMP6Wz5GcLTfHsMu\n\
+        // tiYBwFxgI3qiXjY9ap91Re/qooa2QElWH3fiWHu21CjRMig4UfMATxMKVSdqljoL\n\
+        // sJsBxmO1XWH4RaecG6KYtNZxS2K2zvK/mh1PQSiYsxJmlg9FF5f2uSs4YStYp6kw\n\
+        // ZbwFk2bLfw9O+/UNSvf/1XK/MNvY2eEnapL8zsN9zCFXKGM4khPL2gar1icNNlrj\n\
+        // 60SCi+OtNDDEjZb3r+XJDeClLRdwdO1KI9gEBoQVJYJ+8ylN8rs4pAH959zmTpub\n\
+        // ZdCEApJ+/9sutFVulVnfdQCS9Pb5/1lJo+mS3geBfwhBejTjVtU+kNUoNKGkefNm\n\
+        // phkz/vvfoiYHR3ZR9g52R+wtOxWEzCEKI9VuFOxxSK1P4J2Lmg3BimRPNqgBSwaP\n\
+        // y3ARKU/E845vulwnD4mQHFqHKFeKWZSJsC9ILiLU0hZb5h7/F/rbpe11So6oCyuY\n\
+        // OXUuEr+SxJ7WfzyYuhQoyNNfUYC0+guAjYY6mO7pqN5DI2y998/eGbESGazFpuD4\n\
+        // xXpaxCEEPEzMNVoUwzfLKM4kjCpiDBFEnm4Wp4ADxcSZr5MxEF5+wsOC2mBEXRZ/\n\
+        // AKKZOualrCDxjUxfNBhYG05fq8pj7cPESY65SNKaUY3KOUekOfR0HkCl/Ax33mxb\n\
+        // CAOO148AgFgU9N9dk45goDj+Pxg2J7hyUT0DZ5+ccoZoUFfXe4e5FPOwLdH9pwm1\n\
+        // mwlHZVBZXgEvmQeBEUxygIHWOC3UyqL4evUKXSkp8SCaz5wymfgOsA8MWzWe/Boi\n\
+        // SDYx8jvRJaS5jUZ+CMPTJCPFv/rmdkbSfN3awaLDz+maLZI1S31pec0xnNo4mCBB\n\
+        // o2r7kzn9dJtzBmEcTSb2DE4vlcnAERlmyVZnOWG3dRpC+uMVLi3Rdl+kKDElMCMG\n\
+        // CSqGSIb3DQEJFTEWBBQSTduuEN93lfXEOyYV7OUS8T6SITAxMCEwCQYFKw4DAhoF\n\
+        // AAQUc9ObONxOlyqQCFjpfAohFl00g38ECKGvQiO9zxKxAgIIAA==\n\
+        
+pub const B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12:&str = "-----BEGIN TR34_Sample_CA_KDH.p12-----\n\
+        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\n\
+        -----END TR34_Sample_CA_KDH.p12-----";
+
+
+// Modified version from TR-34 spec which uses TDES encryption in place of RC4 
+// This has the advantage that openssl can open the file without needing legacy support and
+// struggling
+//  /usr/bin/openssl pkcs12 -in b.2.1.2.cakdh.p12.der -out test.pem -aes128 -passin pass:TR34 -passout pass:TR34
+//  /usr/bin/openssl pkcs12 -in test.pem -export -passin pass:TR34 -passout pass:TR34 -descert | base64 -w 64
+
+pub const B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12_REENCRYPTED:&str = "-----BEGIN TR34_Sample_CA_KDH.p12-----\n\
+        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\n\
         -----END TR34_Sample_CA_KDH.p12-----";
 
 pub const B_2_1_3_TR34_SAMPLE_KDH_CRL:&str = "-----BEGIN TR34 Sample CA KDH CRL -----\
@@ -189,6 +367,66 @@ pub const B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12:&str = "-----BEGIN TR34_Sample_CA_K
         DgMCGgUABBSwONOJ1xtj8h+3rfcYPYkhCLimpQQIQJUdOlKm7sY=\
         -----END TR34_Sample_CA_KRD.p12-----";
 
+// Modified version from TR-34 spec which uses TDES encryption in place of RC4 
+// This has the advantage that openssl can open the file without needing legacy support and
+// struggling
+//  /usr/bin/openssl pkcs12 -in b.2.1.2.cakdh.p12.der -out test.pem -aes128 -passin pass:TR34 -passout pass:TR34
+//  /usr/bin/openssl pkcs12 -in test.pem -export -passin pass:TR34 -passout pass:TR34 -descert | base64 -w 64
+
+pub const B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12_REENCRYPTED:&str = "-----BEGIN TR34_Sample_CA_KRD.p12-----\n\
+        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\n\
+        -----END TR34_Sample_CA_KRD.p12-----";
+
 pub const B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12:&str = "-----BEGIN TR34_Sample_KDH_1.p12-----\
         MIIJ+AIBAzCCCcIGCSqGSIb3DQEHAaCCCbMEggmvMIIJqzCCBC8GCSqGSIb3DQEH\
         BqCCBCAwggQcAgEAMIIEFQYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQYwDgQInsWf\
@@ -246,6 +484,66 @@ pub const B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12:&str = "-----BEGIN TR34_Sample_KDH_1
         qmcECIviRsKaEokn\
         -----END TR34_Sample_KDH_1.p12-----";
 
+// Modified version from TR-34 spec which uses TDES encryption in place of RC4 
+// This has the advantage that openssl can open the file without needing legacy support and
+// struggling
+//  /usr/bin/openssl pkcs12 -in b.2.1.5.kdh1.p12.der -out test.pem -aes128 -passin pass:TR34 -passout pass:TR34
+//  /usr/bin/openssl pkcs12 -in test.pem -export -passin pass:TR34 -passout pass:TR34 -descert | base64 -w 64
+
+pub const B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED:&str = "-----BEGIN TR34_Sample_KDH_1.p12-----\n\
+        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\n\
+        /gICCAA=\n\
+        -----END TR34_Sample_KDH_1.p12-----";
 
 pub const B_2_1_6_TR34_SAMPLE_KDH_2_KEY_P12:&str = "-----BEGIN TR34_Sample_KDH_2.p12-----\
         MIIJ4AIBAzCCCaoGCSqGSIb3DQEHAaCCCZsEggmXMIIJkzCCBBcGCSqGSIb3DQEH\
@@ -301,6 +599,66 @@ pub const B_2_1_6_TR34_SAMPLE_KDH_2_KEY_P12:&str = "-----BEGIN TR34_Sample_KDH_2
         CSqGSIb3DQEJFTEWBBSKJJwuYkwiy8SWY56/uSTGd76BKDAxBgkqhkiG9w0BCRQx\
         JB4iAFQAUgAzADQAIABTAGEAbQBwAGwAZQAgAEsARABIACAAMjAtMCEwCQYFKw4D\
         AhoFAAQUhxhWJVWIxy1/jI1PpBYPTM4esQ4ECJErX9f13/5H\
+        -----END TR34_Sample_KDH_2.p12-----";
+
+// Modified version from TR-34 spec which uses TDES encryption in place of RC4 
+// This has the advantage that openssl can open the file without needing legacy support and
+// struggling
+//  /usr/bin/openssl pkcs12 -in b.2.1.6.kdh2.p12.der -out test.pem -aes128 -passin pass:TR34 -passout pass:TR34
+//  /usr/bin/openssl pkcs12 -in test.pem -export -passin pass:TR34 -passout pass:TR34 -descert | base64 -w 64
+
+pub const B_2_1_6_TR34_SAMPLE_KDH_2_KEY_P12_RENCRYPTED:&str = "-----BEGIN TR34_Sample_KDH_2.p12-----\n\
+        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\n\
+        nrDUXWjNBWaVA5EADxjtBAjmL/Uc4G5R4wICCAA=\n\
         -----END TR34_Sample_KDH_2.p12-----";
 
 pub const B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12:&str = "-----BEGIN TR34_Sample_KRD_1.p12-----\
@@ -359,47 +717,106 @@ pub const B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12:&str = "-----BEGIN TR34_Sample_KRD_1
         AhoFAAQUhwDtH6NBnJ/ZEBvlaXpsd8G1m9cECHcUujpdxJIS\
         -----END TR34_Sample_KRD_1.p12-----";
 
+// Modified version from TR-34 spec which uses TDES encryption in place of RC4 
+// This has the advantage that openssl can open the file without needing legacy support and
+// struggling
+//  /usr/bin/openssl pkcs12 -in b.2.1.7.krd1.p12.der -out test.pem -aes128 -passin pass:TR34 -passout pass:TR34
+//  /usr/bin/openssl pkcs12 -in test.pem -export -passin pass:TR34 -passout pass:TR34 -descert | base64 -w 64
 
-const B_2_2_1_1_ROOT_ISSUER_AND_SERIAL_NUMBER:&str = "-----BEGIN TR34 Sample Root IssuerAndSerialNumber PEM File-----\
-        MEgwPzELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEZMBcGA1UE\
-        AxMQVFIzNCBTYW1wbGUgUm9vdAIFNAAAAAE=\
+pub const B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12_REENCRYPTED:&str = "-----BEGIN TR34_Sample_KRD_1.p12-----\n\
+        MIIJeQIBAzCCCT8GCSqGSIb3DQEHAaCCCTAEggksMIIJKDCCA98GCSqGSIb3DQEH\n\
+        BqCCA9AwggPMAgEAMIIDxQYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQMwDgQIG/at\n\
+        vs9tu0QCAggAgIIDmK8C64lVcrgtcpIP0a9bDU87Q0lW6NmqQZ1uQYM6lcuxCJay\n\
+        ICameMPQrihk5sXa+MnCQFKN2cgRGR3V+P5BUAFZIjax5zBTBnsxaImIvRr6o9Wq\n\
+        9fFHZaINp1mfoNt1+GfZmTWDVurxYBtJkP2vF+dXmgu58gRwkdX5MgIK2NZwcNzv\n\
+        Q7OMeKEun+rJ/e/T+EuO8MeUZkUEdPYK1MdcPZcHsQRC21tAuzfL6AlIAnNq/MmZ\n\
+        IBoBwS+NIv6oJOQGAoTVkgArR1kMC7/sdrbiHgHM2JJfCZFIKymqnJLk10K1MGJa\n\
+        xuAj3CiISH5lZx3ot7FQDfQzh642NUxiiRO0nZHPwtgSIr5NNwzPAz5yK1iocF2W\n\
+        gHQP7w3p+rnfSZUjB9oyzQKO40bz6dooNES6XCQAITmrU3JC+lXnC8U7YdCJNPOv\n\
+        y9fpQWR3Ea2xTxKlKFety+rQUFSwBtPNufJAx0+lIdZSP1BJR8rDxnbGB6L1jKvg\n\
+        LE4VCgSvByKqvjZUp0f1VgWZE6dlhKEd3e0YbDWAqbxPLkpO9L7KFf9Fwfiy2r3K\n\
+        QvelscRrTLcv3kXp+3S/OOaq12Yu0xnZpdnAStuUM+Adht/j30R8B6fgourBn6eq\n\
+        NfWQLaFPveEpDq+plbMCl01ITsFE+5mW6WDX8CKvjng8slbr6ynAWidkxEACp+zK\n\
+        xwG9uCtBhsj5HyPcXeJkzPEm4AvuO+pj6OTVABUcNBJO8F8IsOUlv6KHDmQcGahR\n\
+        LDXgYEfF56X7Lbs/xtYpLquKk9hQ3EMy0Fwyr9gfyHsm6UHc7MAZUxr953NiAfes\n\
+        8J6fmR5imLoSX/PLVCdsCH8IvL19ap15b+McIogaJkWQT7uCvKC6f0OWyrWFIdGx\n\
+        mleumqZxLUJNH7a7kAsZVHy1pbE+/UrMYPZNh+09j8U/s4Wq+T8akASI16p+XOHs\n\
+        Pyq8PxFy5pD8AuSaWOsuHesE3YcVvKudypJJYRQgBwdasR7Kt28QG9epJqoJ7I9s\n\
+        R2Dulu6s72mW1Tr9i2G37dXt/pJy5QJW/KuVVfZO7qx06TY+i6fj6yjx2s0EHvO8\n\
+        XHdWTWZ7UE9gAjQVdtLW3RBUNs4Au+8yJuTRSN6qB7EiLjxc+I0bmTNEFlLWJlcp\n\
+        jDFXDTbuqO49VMlkSUgFM93SZgABVM5EhiVJI+XR/eaIMbYAqIytK+zAWTIq/LGD\n\
+        BXvt/M9cn8iBddeg7qTebqw1QirEMIIFQQYJKoZIhvcNAQcBoIIFMgSCBS4wggUq\n\
+        MIIFJgYLKoZIhvcNAQwKAQKgggTuMIIE6jAcBgoqhkiG9w0BDAEDMA4ECNhT28Df\n\
+        otF1AgIIAASCBMhSx7+3OrMt/wKm9Nl7MUoSxgZ8kvgNNUfTx6miL1unxVY8s2pS\n\
+        E3gEKKFEX/yWQwlu+8Ejv3KGm7SGKgYTPRvX/JO9GPO+sMogaWvUWlSor7UzU7Wb\n\
+        fnoZ64E/s2hlDHn22ZJEOsr/IwymuFDDytIQJJpiy5jJSnss8rpgrE05YQXurTZi\n\
+        5d0WpN5ISbPFcLvf6un3MKoKD1LVvLX//TlFdbABttTzwKrcMXd93Tl9XhSoDI/a\n\
+        v9TswSaGVHTzJsBbAAwWuZGLmBZWZT3dDBFYRggwM9PLaUs3mN9H+EG/Ninl4xCb\n\
+        bf8CsY7m+M5PXcz9thQv8pawtMOQiFkkGKFE875AawbnFFO9d7r2IGqZDmsCTz5V\n\
+        qDWZVuLGtybzgLuscH1WIyEC7bQXDBmh8VWflWoLDcfmI4pMVpuq5eT9K19ylKwI\n\
+        LAiiTUqYqP4QQ3gQgiyVtMENmRAexiAAW8GXXVcH840WAyvLgaucMXGO7/NuBaKj\n\
+        wI1EEpFCjxzFT/SqlbuC4g2VTUVY4sum3ZaavbvDVqm0sXomozPWM6d3Vaup72kT\n\
+        0hfQ8VEubxwSw2UlIbxM8UVkd3BtxNJo0E2/vP5iSysGBAbXWNc4vVt/urWLFuO2\n\
+        bNSvru9gZ6hQuO+1B6RsgFiTM//eKUooxynILkCRAcNZj0gl02vSmXoxt4ye7l+1\n\
+        30Y5QuxPW1SL4R84AD9jUEbcD6vnpxVxdCK+BPHwrKezCWgMo8M0/fMXb11WE0CP\n\
+        xq2oFQnr6dLS9Bxyk5nl66jjpyNzYrzgE1OqnV8Otwc9LwDTiEOPprtzUG94Og+J\n\
+        FiYwdGW1EfYO6BWwmnKpWnir10gQ5ft3twBo0syiK7vA69QLI5gm0kIMEPxz/LAY\n\
+        aNooaA1b3GTAqq1FT4JBgV5YEiMPuw1gXYWfMcT9XbK4sQD/sArF1xFZu6hBZjns\n\
+        djExYd2Jn9NbeKir0oNu26SEEUp2BDE/9zeQX1fyMPJ5MpXdh/JA5pN2lQMNuI4a\n\
+        SZit7iY6fLCDtAxMCn0iqlKU4QMflJTHN7tMoZaLpXM68AgojPPEfC0XkdHl7inb\n\
+        jl0VlqmAnR4MILuKBo0EyuGZwxUYejJ7/aqdcn8uZjgoXGyLEDo1xQZWT9cFmZcO\n\
+        njR1bMKoGc66pnZyaEWqzoPtnNToS7fys9X/IvnRy+V8H8fnVpBs8NkwuuM2P0JI\n\
+        FWEAgKqbeT/40CmsgcthHvBS7yP55VUX2a+HVxhclxmorhvSYV52JH+SUnmDg/SE\n\
+        HEmASOwK+KrF+wg4F/dAORZwv3rq9QNKVrSR6eCwTN5Cr5TiA/1CbwRD17Ib/6+2\n\
+        G4cIeS+DpBc0kYDtuDOPwdW4IRdWPaYz/XYSFk6vUPAFBZKmY3esBPaHlLHWF51d\n\
+        A5N0YC7rS6Vj3gHCQ+zLxqr7NoNqKx7yWFluupglHrzAZ/tK2/9f4oLkTKd5Wiol\n\
+        es8gQZUcDWQnm3dmn/RqLx7wWs2dTZF4xUTNiVT8REKN6ogjfHZD+s5anzyhSkMt\n\
+        BCox1hQJ2m0hsZR6LFK+u0r8heH8Bf3MyMi6RSKLXagrwnAANXCCOApSj6igYyJh\n\
+        K8gG5qJOauYdWU7E5FF7JQqvchx9EyUvzG9KZsMA/r4f0C0xJTAjBgkqhkiG9w0B\n\
+        CRUxFgQUGC5/737JqrU2Jm/CSgS6ObEvXygwMTAhMAkGBSsOAwIaBQAEFGDHXVor\n\
+        qWeVqjo1PI2LEdkgBYQhBAiY/fEvjcyRrQICCAA=\n\
+        -----END TR34_Sample_KRD_1.p12-----";
+
+const B_2_2_1_1_ROOT_ISSUER_AND_SERIAL_NUMBER:&str = "-----BEGIN TR34 Sample Root IssuerAndSerialNumber PEM File-----\n\
+        MEgwPzELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEZMBcGA1UE\n\
+        AxMQVFIzNCBTYW1wbGUgUm9vdAIFNAAAAAE=\n\
         -----END TR34 Sample Root IssuerAndSerialNumber PEM File-----";
 
-const B_2_2_1_2_CA_KDH_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN TR34 Sample CA KDH IssuerAndSerialNumber PEM File-----\
-        MEgwPzELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEZMBcGA1UE\
-        AxMQVFIzNCBTYW1wbGUgUm9vdAIFNAAAAAU=\
+const B_2_2_1_2_CA_KDH_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN TR34 Sample CA KDH IssuerAndSerialNumber PEM File-----\n\
+        MEgwPzELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEZMBcGA1UE\n\
+        AxMQVFIzNCBTYW1wbGUgUm9vdAIFNAAAAAU=\n\
         -----END TR34 Sample CA KDH IssuerAndSerialNumber PEM File-----";
 
-const B_2_2_1_3_CA_KRD_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN TR34 Sample CA KRD IssuerAndSerialNumber PEM File-----\
-        MEgwPzELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEZMBcGA1UE\
-        AxMQVFIzNCBTYW1wbGUgUm9vdAIFNAAAAAY=\
+const B_2_2_1_3_CA_KRD_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN TR34 Sample CA KRD IssuerAndSerialNumber PEM File-----\n\
+        MEgwPzELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEZMBcGA1UE\n\
+        AxMQVFIzNCBTYW1wbGUgUm9vdAIFNAAAAAY=\n\
         -----END TR34 Sample CA KRD IssuerAndSerialNumber PEM File-----";
 
-pub const B_2_2_1_4_KDH_1_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN TR34 Sample KDH 1 IssuerAndSerialNumber PEM File-----\
-        MEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEbMBkGA1UE\
-        AxMSVFIzNCBTYW1wbGUgQ0EgS0RIAgU0AAAABg==\
+pub const B_2_2_1_4_KDH_1_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN TR34 Sample KDH 1 IssuerAndSerialNumber PEM File-----\n\
+        MEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEbMBkGA1UE\n\
+        AxMSVFIzNCBTYW1wbGUgQ0EgS0RIAgU0AAAABg==\n\
         -----END TR34 Sample KDH 1 IssuerAndSerialNumber PEM File-----";
 
-const B_2_2_1_5_KDH_2_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN TR34 Sample KDH 2 IssuerAndSerialNumber PEM File-----\
-        MEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEbMBkGA1UE\
-        AxMSVFIzNCBTYW1wbGUgQ0EgS0RIAgU0AAAABw==\
+const B_2_2_1_5_KDH_2_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN TR34 Sample KDH 2 IssuerAndSerialNumber PEM File-----\n\
+        MEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEbMBkGA1UE\n\
+        AxMSVFIzNCBTYW1wbGUgQ0EgS0RIAgU0AAAABw==\n\
         -----END TR34 Sample KDH 2 IssuerAndSerialNumber PEM File-----";
 
-pub const B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN TR34 Sample KRD 1 IssuerAndSerialNumber PEM File-----\
-        MEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEbMBkGA1UE\
-        AxMSVFIzNCBTYW1wbGUgQ0EgS1JEAgU0AAAABw==\
+pub const B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN TR34 Sample KRD 1 IssuerAndSerialNumber PEM File-----\n\
+        MEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEbMBkGA1UE\n\
+        AxMSVFIzNCBTYW1wbGUgQ0EgS1JEAgU0AAAABw==\n\
         -----END TR34 Sample KRD 1 IssuerAndSerialNumber PEM File-----";
 
-const B_2_2_2_1_TR34_SAMPLE_TDEA_ENCRYPTED_CONTENT_FILE: &str = "-----BEGIN TR34 Sample EncryptedContent PEM File-----\
-        MIGCAgEBMEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEb\
-        MBkGA1UEAxMSVFIzNCBTYW1wbGUgQ0EgS0RIAgU0AAAABgQQASNFZ4mrze/+3LqY\
-        dlQyEDAfBgkqhkiG9w0BBwExEgQQQTAyNTZLMFRCMDBFMDAwMA==\
+const B_2_2_2_1_TR34_SAMPLE_TDEA_ENCRYPTED_CONTENT_FILE: &str = "-----BEGIN TR34 Sample EncryptedContent PEM File-----\n\
+        MIGCAgEBMEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEb\n\
+        MBkGA1UEAxMSVFIzNCBTYW1wbGUgQ0EgS0RIAgU0AAAABgQQASNFZ4mrze/+3LqY\n\
+        dlQyEDAfBgkqhkiG9w0BBwExEgQQQTAyNTZLMFRCMDBFMDAwMA==\n\
         -----END TR34 Sample EncryptedContent PEM File-----";
 
-const B_2_2_2_3_TR34_SAMPLE_TDEA_ENCRYPTED_CONTENT_PEM: &str = "-----BEGIN TR34 Sample EncryptedContent PEM File-----\
-        MIGCAgEBMEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEb\
-        MBkGA1UEAxMSVFIzNCBTYW1wbGUgQ0EgS0RIAgU0AAAABgQQASNFZ4mrze/+3LqY\
-        dlQyEDAfBgkqhkiG9w0BBwExEgQQQTAyNTZLMFRCMDBFMDAwMA==\
+const B_2_2_2_3_TR34_SAMPLE_TDEA_ENCRYPTED_CONTENT_PEM: &str = "-----BEGIN TR34 Sample EncryptedContent PEM File-----\n\
+        MIGCAgEBMEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEb\n\
+        MBkGA1UEAxMSVFIzNCBTYW1wbGUgQ0EgS0RIAgU0AAAABgQQASNFZ4mrze/+3LqY\n\
+        dlQyEDAfBgkqhkiG9w0BBwExEgQQQTAyNTZLMFRCMDBFMDAwMA==\n\
         -----END TR34 Sample EncryptedContent PEM File-----";
 
 const B_2_2_2_4_SAMPLE_AES_KEY_BLOCK_USING_ISSUER_AND_SERIAL_NUMBER: &str = "-----BEGIN clear_aes_key_block.der-----\
@@ -409,7 +826,7 @@ const B_2_2_2_4_SAMPLE_AES_KEY_BLOCK_USING_ISSUER_AND_SERIAL_NUMBER: &str = "---
         -----END clear_aes_key_block.der-----";
 
 
-const B_2_2_3_1_TDEA_ENVELOPED_DATA_BROKEN: &str = "-----BEGIN TR34 Sample EnvelopedData PEM File-----\
+const _B_2_2_3_1_TDEA_ENVELOPED_DATA_BROKEN: &str = "-----BEGIN TR34 Sample EnvelopedData PEM File-----\
         MIICVQIBADGCAZ4wggGaAgEAMEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRS\
         MzQgU2FtcGxlczEbMBkGA1UEAxMSVFIzNCBTYW1wbGUgQ0EgS1JEAgU0AAAABzBF\
         BgkqhkiG9w0BAQcwODANBglghkgBZQMEAgEFADAYBgkqhkiG9w0BAQgwCwYJYIZI\
@@ -442,7 +859,7 @@ pub const B_2_2_3_1_TDEA_ENVELOPED_DATA: &str = "-----BEGIN TR34 Sample Envelope
         qAp3rtGD4e1Ze/m/3J0oaTTHweHo0AP7\
         -----END TR34 Sample EnvelopedData-----";
 
-const B_2_2_3_2_AES_ENVELOPED_DATA_BROKEN: &str = "-----BEGIN TR34 AES Sample EnvelopedData.bin-----\
+const _B_2_2_3_2_AES_ENVELOPED_DATA_BROKEN: &str = "-----BEGIN TR34 AES Sample EnvelopedData.bin-----\
         MIICXgIBADGCAZ4wggGaAgEAMEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRS\
         MzQgU2FtcGxlczEbMBkGA1UEAxMSVFIzNCBTYW1wbGUgQ0EgS1JEAgU0AAAABzBF\
         BgkqhkiG9w0BAQcwODANBglghkgBZQMEAgEFADAYBgkqhkiG9w0BAQgwCwYJYIZI\
@@ -505,26 +922,26 @@ pub const B_2_2_5_SAMPLE_AUTHENTICATED_ATTRIBUTES_2_PASS_PEM: &str = "-----BEGIN
         -----END TR34 Sample Signed Attributes 2 Pass-----";
 
 
-pub const B_3_TR34_SAMPLE_ROOT_P7B: &str = "-----BEGIN TR34_Sample_Root.p7b----- 
-        MIIDbwYJKoZIhvcNAQcCoIIDYDCCA1wCAQExADAPBgkqhkiG9w0BBwGgAgQAoIID\
-        QDCCAzwwggIkoAMCAQICBTQAAAABMA0GCSqGSIb3DQEBCwUAMD8xCzAJBgNVBAYT\
-        AlVTMRUwEwYDVQQKEwxUUjM0IFNhbXBsZXMxGTAXBgNVBAMTEFRSMzQgU2FtcGxl\
-        IFJvb3QwHhcNMTAxMTAyMDAwMDAwWhcNMzAxMDI3MjM1OTU5WjA/MQswCQYDVQQG\
-        EwJVUzEVMBMGA1UEChMMVFIzNCBTYW1wbGVzMRkwFwYDVQQDExBUUjM0IFNhbXBs\
-        ZSBSb290MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3mddLsBixkFi\
-        OABvgmylJxglg/Kt0v6MHYHmrV7B6Fs5vq+XCJTbK08idzl5VBwSI9UagrYf9UGM\
-        Hl82eSfJuqrDLz4WIFXQd27DkkIlw99CwiOP+aqqPopHKHFSrOPMqRR9X4IgvnNI\
-        Swje10P3pD7m65hhmdERRQtqFfBQerTgct242xaWyAAf15lnfoNfOWpyaercLXrC\
-        Cr2qHdiN1IVv8RoXanw5QLx9YJrMyfPFHdABfD/t2ce9C/3q+gsJFh+ccekq5zrx\
-        da2xU8vvziw6D83qOUxEIwo3+C7cRI65sGafyC6UNeaZqa4xka1O6l3NHSzcO+bH\
-        UQeObBOGnwIDAQABoz8wPTAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBSCgxyG\
-        pzrgtvQuTM73ycOiT0rJ7DALBgNVHQ8EBAMCAQYwDQYJKoZIhvcNAQELBQADggEB\
-        AMz9j7S4NHj0jsVgeO6Ch5qx1GgQGmgtUSmM3BMsk18DnUdTbh9LAe2eUotpxSYL\
-        L3hbtoYsUC54blxj+IEzj/zLuSn+TuMItQ9scxreiVUCClv/3gYI3lHfhs0YhzD7\
-        zEwG9Q1X9Q0EUN+5IiWOhZacQQaJZhc8JmZD6edL7t24I0rNZwJxv/z1F6tN8KqI\
-        4UaqdUPTLRhqTpwr/5hcsN4UdehKoPWFYE1oN8Kvh++CWYlq0wat95E/TTGH9YyD\
-        KANXscT+QbyWkwRNsHBD1QAHc45nqBalI1mRqAX3/IU9iqg6NNUguOgGus9W0GVo\
-        TpAhE2ITwTKfCPXEQWUEtv4xAA==\
+pub const B_3_TR34_SAMPLE_ROOT_P7B: &str = "-----BEGIN TR34_Sample_Root.p7b-----\n\
+        MIIDbwYJKoZIhvcNAQcCoIIDYDCCA1wCAQExADAPBgkqhkiG9w0BBwGgAgQAoIID\n\
+        QDCCAzwwggIkoAMCAQICBTQAAAABMA0GCSqGSIb3DQEBCwUAMD8xCzAJBgNVBAYT\n\
+        AlVTMRUwEwYDVQQKEwxUUjM0IFNhbXBsZXMxGTAXBgNVBAMTEFRSMzQgU2FtcGxl\n\
+        IFJvb3QwHhcNMTAxMTAyMDAwMDAwWhcNMzAxMDI3MjM1OTU5WjA/MQswCQYDVQQG\n\
+        EwJVUzEVMBMGA1UEChMMVFIzNCBTYW1wbGVzMRkwFwYDVQQDExBUUjM0IFNhbXBs\n\
+        ZSBSb290MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3mddLsBixkFi\n\
+        OABvgmylJxglg/Kt0v6MHYHmrV7B6Fs5vq+XCJTbK08idzl5VBwSI9UagrYf9UGM\n\
+        Hl82eSfJuqrDLz4WIFXQd27DkkIlw99CwiOP+aqqPopHKHFSrOPMqRR9X4IgvnNI\n\
+        Swje10P3pD7m65hhmdERRQtqFfBQerTgct242xaWyAAf15lnfoNfOWpyaercLXrC\n\
+        Cr2qHdiN1IVv8RoXanw5QLx9YJrMyfPFHdABfD/t2ce9C/3q+gsJFh+ccekq5zrx\n\
+        da2xU8vvziw6D83qOUxEIwo3+C7cRI65sGafyC6UNeaZqa4xka1O6l3NHSzcO+bH\n\
+        UQeObBOGnwIDAQABoz8wPTAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBSCgxyG\n\
+        pzrgtvQuTM73ycOiT0rJ7DALBgNVHQ8EBAMCAQYwDQYJKoZIhvcNAQELBQADggEB\n\
+        AMz9j7S4NHj0jsVgeO6Ch5qx1GgQGmgtUSmM3BMsk18DnUdTbh9LAe2eUotpxSYL\n\
+        L3hbtoYsUC54blxj+IEzj/zLuSn+TuMItQ9scxreiVUCClv/3gYI3lHfhs0YhzD7\n\
+        zEwG9Q1X9Q0EUN+5IiWOhZacQQaJZhc8JmZD6edL7t24I0rNZwJxv/z1F6tN8KqI\n\
+        4UaqdUPTLRhqTpwr/5hcsN4UdehKoPWFYE1oN8Kvh++CWYlq0wat95E/TTGH9YyD\n\
+        KANXscT+QbyWkwRNsHBD1QAHc45nqBalI1mRqAX3/IU9iqg6NNUguOgGus9W0GVo\n\
+        TpAhE2ITwTKfCPXEQWUEtv4xAA==\n\
         -----END TR34_Sample_Root.p7b-----";
 
 pub const B_4_CA_KDH_P7B: &str = "-----BEGIN TR34_Sample_CA_KDH.p7b----- 
@@ -704,7 +1121,47 @@ pub const B_8_KTKDH_1_PASS_BROKEN: &str = "-----BEGIN KTKDH_1Pass PEM File-----\
         lM0lIQ+khVtc2Ghijha8DJZTX10XzV3yFg==\
         -----END KTKDH_1Pass PEM File-----";
         
-/* From Errata */
+
+/* From TR-34 2019, before being amended */
+const _B_9_KTKDH_TWO_PASS_PEM_BROKEN: &str ="-----BEGIN KTKDH_2Pass PEM File-----\
+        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\
+        EoexwHn7aU71w31HgSGR0FS0vnlG5vaCf43xFww=\
+        -----END KTKDH_2Pass PEM File-----";
+
+        /* From Errata */
 pub const B_9_TWO_PASS_TOKEN :&str = "-----BEGIN CMS-----\
         MIIGeAYJKoZIhvcNAQcCoIIGaTCCBmUCAQExDTALBglghkgBZQMEAgEwggJrBgkq\
         hkiG9w0BBwOgggJcBIICWDCCAlQCAQAxggGeMIIBmgIBADBKMEExCzAJBgNVBAYT\
@@ -743,47 +1200,8 @@ pub const B_9_TWO_PASS_TOKEN :&str = "-----BEGIN CMS-----\
         pq6XOnKRgInmOQJfF1Sxp2X70hBorCNs3Zjj0A==\
         -----END CMS-----";
 
-#[allow(dead_code)]
-/* From TR-34 2019, before being amended */
-const B_9_KTKDH_TWO_PASS_PEM_BROKEN: &str ="-----BEGIN KTKDH_2Pass PEM File-----\
-        MIIGeQYJKoZIhvcNAQcCoIIGajCCBmYCAQExDTALBglghkgBZQMEAgEwggJsBgkq\
-        hkiG9w0BBwOgggJdBIICWTCCAlUCAQAxggGeMIIBmgIBADBKMEExCzAJBgNVBAYT\
-        AlVTMRUwEwYDVQQKEwxUUjM0IFNhbXBsZXMxGzAZBgNVBAMTElRSMzQgU2FtcGxl\
-        IENBIEtSRAIFNAAAAAcwRQYJKoZIhvcNAQEHMDgwDQYJYIZIAWUDBAIBBQAwGAYJ\
-        KoZIhvcNAQEIMAsGCWCGSAFlAwQCATANBgkqhkiG9w0BAQkEAASCAQAsvQhtxyMo\
-        bZeqYXwelJgOU5rov1GpJsVf5IWL5ICFZQbwjwCTJ+LqyBPXfHskoK5SMlxWRS91\
-        BGbNV4HvHLS1c6YHJBBtElLxjCdCKVmbeIe6N5xQgXghmNyaCUST04nKg9bwjVjY\
-        jpVIBvewCmILIMpgeQZ0cnx510t54DnJheLxB77DCn/ILlzUJooaLNV5/IIsw2al\
-        ctxplSahscwM4/aDCuf+qivhRk8b+0gU2Xj2AHZGQH8iS3WED5YRJ+8OI0cmo2o2\
-        Vkoy0sdGBaUIScm/n5P3J9GsaP7XIN7u0q0KBkswrAHSvus8zQPUYxXUDx/9bSYN\
-        xvZTfXDgKBinMIGtBgkqhkiG9w0BBwEwgZ8GCCqGSIb3DQMHBAgBI0VniavN74CB\
-        iFMyofhFId4tOyPr48stZ0sWEU7FmCFBAsPe4XXCpmlADrA5E25jLkoyFAqrVUas\
-        R4eZ97egJTNfRcyjzRiUMU/1E+PgJXOttRNd+LHbMnfZ3ic9xqi1550hX2O5OlIT\
-        fbr75cw/9HKRnYbSQJdiNw+oCneu0YPh7Vl7+b/cnShpNMfB4ejQA/uhggHYMIIB\
-        1DCBvQIBATANBgkqhkiG9w0BAQsFADBBMQswCQYDVQQGEwJVUzEVMBMGA1UEChMM\
-        VFIzNCBTYW1wbGVzMRswGQYDVQQDExJUUjM0IFNhbXBsZSBDQSBLREgXDTEwMTEw\
-        MjE3MzMzMFoXDTEwMTIwMjE3MzMzMFowSDAWAgU0AAAACBcNMTAxMTAyMTcyODEz\
-        WjAWAgU0AAAAChcNMTAxMTAyMTczMTQ2WjAWAgU0AAAACxcNMTAxMTAyMTczMzI1\
-        WjANBgkqhkiG9w0BAQsFAAOCAQEANvBqPIisvPqfjjsIUO7gmpz3tbKRiG5RDTSf\
-        5fBcG9t9nznk6mUIgo8u0+55Y8hYdFJ5XDlGKwYNW5csmnte+JChk8VyJdHIjVbu\
-        0dA/fpp1hw1gTRXgEv/XuFBupLoU57UQGMFtjZ77asXFFWhrE04WsdZ/Hov0PI/J\
-        pguWFK3M6a9pwnqUU9QmNE9rFEUO5YOCFHQeq/f4fxUqkxn62e07SBoRPAM2PSmt\
-        0C4wMTopOvwYe3JSmPsUxdmXlnhaJswZzwfCvJojuPb27hmgB5BPS/Yy3P3n8oJf\
-        MS/mKOPQxxzVC7CO5ATipfARoLWrTyphJ14lAJ2uAGYO/zLWwzGCAgQwggIAAgEB\
-        MEowQTELMAkGA1UEBhMCVVMxFTATBgNVBAoTDFRSMzQgU2FtcGxlczEbMBkGA1UE\
-        AxMSVFIzNCBTYW1wbGUgQ0EgS0RIAgU0AAAABjALBglghkgBZQMEAgGggY4wGAYJ\
-        KoZIhvcNAQkDMQsGCSqGSIb3DQEHAzAgBgoqhkiG9w0BCRkDMRIEEBZ+sOcngeSU\
-        ARIjNEVWZ3gwHwYJKoZIhvcNAQcBMRIEEEEwMjU2SzBUQjAwRTAwMDAwLwYJKoZI\
-        hvcNAQkEMSIEIKJ6zEjfJm0bywtWdgWb25t7OMqkujmby09YSpmFmWl9MA0GCSqG\
-        SIb3DQEBAQUABIIBAIG57HWXVAi8xPboBH9x+0ca0r3PNk4q6t4xFS3fQ/J4Zi8k\
-        9R71NaXUW7nMxCcH9iVK4ayTH7Az4eJtEbeGH4/Jyc8HolrdVQr8iOfGwIMW0d0E\
-        O8DYBq4zmtBDTEwIhB87TqFacy1J3Rm/oQS+HMgoZN3Qov06o8BxXZAiKZ6IYoD7\
-        JMmD0QD6KnYTYIF/nKZHky6Hui50dw7RjVhIjZs7uno4VWTF/dOODGYFGuywRlAH\
-        QVpcp2qsSDcVIPa9pzhaB4MMj2yGkkS66xUpAf2hemJMGj4Qc859i62i1eTcW6pU\
-        EoexwHn7aU71w31HgSGR0FS0vnlG5vaCf43xFww=\
-        -----END KTKDH_2Pass PEM File-----";
-
-pub const B_10_TR34_SAMPLE_RBT_CA_UNBIND_PEM: &str = "-----BEGIN TR34_Sample_RBT_CA_Unbind PEM File-----\
+pub const B_10_TR34_SAMPLE_RBT_CA_UNBIND_PEM: &str = "\
+        -----BEGIN TR34_Sample_RBT_CA_Unbind PEM File-----\
         MIIGEAYJKoZIhvcNAQcCoIIGATCCBf0CAQExDTALBglghkgBZQMEAgEwggQHBgkq\
         hkiG9w0BBwKgggP4BIID9AIBATEAMIGpBgkqhkiG9w0BBwGggZsEgZgwSjBBMQsw\
         CQYDVQQGEwJVUzEVMBMGA1UEChMMVFIzNCBTYW1wbGVzMRswGQYDVQQDExJUUjM0\
@@ -819,7 +1237,8 @@ pub const B_10_TR34_SAMPLE_RBT_CA_UNBIND_PEM: &str = "-----BEGIN TR34_Sample_RBT
         T0HC9prOsi7Dj6cYDT+e9aYMoho=\
         -----END TR34_Sample_RBT_CA_Unbind PEM File-----";
 
-pub const B_11_SAMPLE_RBT_KDH_PEM: &str = "-----BEGIN TR34_Sample_RBT_KDH PEM File-----\
+pub const B_11_SAMPLE_RBT_KDH_PEM: &str = "\
+        -----BEGIN TR34_Sample_RBT_KDH PEM File-----\
         MIIHmwYJKoZIhvcNAQcCoIIHjDCCB4gCAQExDTALBglghkgBZQMEAgEwggO4Bgkq\
         hkiG9w0BBwKgggOpBIIDpQIBATEAMFsGCSqGSIb3DQEHAaBOBEwwSjBBMQswCQYD\
         VQQGEwJVUzEVMBMGA1UEChMMVFIzNCBTYW1wbGVzMRswGQYDVQQDExJUUjM0IFNh\
@@ -863,11 +1282,13 @@ pub const B_11_SAMPLE_RBT_KDH_PEM: &str = "-----BEGIN TR34_Sample_RBT_KDH PEM Fi
         kj3rkyx8mywC1OJn/3W36g1Y8HB3RhqxljPs2aot/w==\
         -----END TR34_Sample_RBT_KDH PEM File-----";
 
-pub const B_12_KRD_RANDOM_NUMBER_TOKEN:&str = "-----BEGIN RKRD.der-----\
-        MCAGCiqGSIb3DQEJGQMxEgQQFn6w5yeB5JQBEiM0RVZneA==\
+pub const B_12_KRD_RANDOM_NUMBER_TOKEN:&str = "\
+        -----BEGIN RKRD.der-----\n\
+        MCAGCiqGSIb3DQEJGQMxEgQQFn6w5yeB5JQBEiM0RVZneA==\n\
         -----END RKRD.der-----";
 
-pub const B_13_UBT_CA_UNBIND:&str = "-----BEGIN TR34_Sample_UBT_CA_Unbind PEM File-----\
+pub const B_13_UBT_CA_UNBIND:&str = "\
+        -----BEGIN TR34_Sample_UBT_CA_Unbind PEM File-----\
         MIICRgYJKoZIhvcNAQcCoIICNzCCAjMCAQExDTALBglghkgBZQMEAgEwgakGCSqG\
         SIb3DQEHAaCBmwSBmDBKMEExCzAJBgNVBAYTAlVTMRUwEwYDVQQKEwxUUjM0IFNh\
         bXBsZXMxGzAZBgNVBAMTElRSMzQgU2FtcGxlIENBIEtSRAIFNAAAAAcwSjBBMQsw\
@@ -883,7 +1304,8 @@ pub const B_13_UBT_CA_UNBIND:&str = "-----BEGIN TR34_Sample_UBT_CA_Unbind PEM Fi
         70ZcQ5s35GGOpg==\
         -----END TR34_Sample_UBT_CA_Unbind PEM File-----";
 
-pub const B_14_UBT_KDH_UNBIND:&str = "-----BEGIN TR34_Sample_UBT_KDH PEM File-----\
+pub const B_14_UBT_KDH_UNBIND:&str = "\
+        -----BEGIN TR34_Sample_UBT_KDH PEM File-----\
          MIIEPAYJKoZIhvcNAQcCoIIELTCCBCkCAQExDTALBglghkgBZQMEAgEwWwYJKoZI\
          hvcNAQcBoE4ETDBKMEExCzAJBgNVBAYTAlVTMRUwEwYDVQQKEwxUUjM0IFNhbXBs\
          ZXMxGzAZBgNVBAMTElRSMzQgU2FtcGxlIENBIEtSRAIFNAAAAAehggHYMIIB1DCB\
@@ -919,28 +1341,47 @@ pub struct TR34Block2 {
     pub attribute_header: cms::cert::x509::attr::Attribute,
 }
 
-/// Implementation of PFX container from PKCS#12
-#[derive(Clone, Debug, Eq, PartialEq, Sequence)] // NOTE: added `Sequence`
-struct PFX {
-    version: u8,
-    //authsafe: PKCSData,
-    authsafe: cms::content_info::ContentInfo,
-    mac_data: MacData,
-    //rr: Box<dyn AnyObject>,
-    //modulus: Vec<u8>,
-}
+// /// Implementation of PFX container from PKCS#12
+// #[derive(Clone, Debug, Eq, PartialEq, Sequence)] // NOTE: added `Sequence`
 
-#[derive(Clone, Debug, Eq, PartialEq, Sequence)] // NOTE: added `Sequence`
-struct MacData {
-    mac: DigestInfo,
-    mac_salt: OctetString,
-}
+// // PFX ::= SEQUENCE {
+// //      version    INTEGER {v3(3)}(v3,...),
+// //      authSafe   ContentInfo,
+// //      macData    MacData OPTIONAL
+// //  }
+// struct PFX {
+//     version: u8,
+//     //authsafe: PKCSData,
+//     authsafe: cms::content_info::ContentInfo,
+//     mac_data: Option<MacData>,
+//     //rr: Box<dyn AnyObject>,
+//     //modulus: Vec<u8>,
+// }
 
-#[derive(Clone, Debug, Eq, PartialEq, Sequence)] // NOTE: added `Sequence`
-struct DigestInfo {
-    digest_algorithm: rsa::pkcs8::spki::AlgorithmIdentifierOwned, //AlgorithmIdentifier2, //ObjectIdentifier,
-    digest: OctetString,
-}
+// // MacData ::= SEQUENCE {
+// //      mac        DigestInfo,
+// //      macSalt    OCTET STRING,
+// //      iterations INTEGER DEFAULT 1
+// //      -- Note: The default is for historical reasons and its use is
+// //      -- deprecated.
+// //  }
+// #[derive(Clone, Debug, Eq, PartialEq, Sequence)] // NOTE: added `Sequence`
+// struct MacData {
+//     mac: DigestInfo, // Digest is defined in PKCS#7 and PKCS#12, but neither seem to be implemented in other rustcrypto crates
+//     mac_salt: OctetString,
+// }
+
+// // https://www.rfc-editor.org/rfc/rfc2315
+// // DigestInfo ::= SEQUENCE {
+// //   digestAlgorithm DigestAlgorithmIdentifier,
+// //   digest Digest 
+// // }
+// // Digest ::= OCTET STRING
+// #[derive(Clone, Debug, Eq, PartialEq, Sequence)] // NOTE: added `Sequence`
+// struct DigestInfo {
+//     digest_algorithm: rsa::pkcs8::spki::AlgorithmIdentifierOwned, //AlgorithmIdentifier2, //ObjectIdentifier,
+//     digest: OctetString,
+// }
 
 
 
@@ -949,61 +1390,61 @@ struct DigestInfo {
 
 
 
-#[derive(Clone, Debug, Eq, PartialEq, Sequence)]
-struct AuthenticatedSafe {
-    f1: cms::content_info::ContentInfo,
-    f2: cms::content_info::ContentInfo,
-}
+// // #[derive(Clone, Debug, Eq, PartialEq, Sequence)]
+// // struct AuthenticatedSafe {
+// //     f1: cms::content_info::ContentInfo,
+// //     f2: cms::content_info::ContentInfo,
+// // }
 
-#[derive(Clone, Debug, Eq, PartialEq, Sequence)]
-struct SafeContents {
-    b1: SafeBag
-}
+// #[derive(Clone, Debug, Eq, PartialEq, Sequence)]
+// struct SafeContents {
+//     b1: SafeBag
+// }
 
-#[derive(Clone, Debug, Eq, PartialEq, Sequence)]
-struct SafeBag {
-    bag_id: ObjectIdentifier,
-    bag_value: Any,
-    bag_attributes: Any,
-}
+// #[derive(Clone, Debug, Eq, PartialEq, Sequence)]
+// struct SafeBag {
+//     bag_id: ObjectIdentifier,
+//     bag_value: Any,
+//     bag_attributes: Any,
+// }
 
 
 
 
 
 /// Same as cms::EnvelopedData except the encryptedContentInfo.content_enc_alg
-#[derive(Clone, Debug, Eq, PartialEq, Sequence )]
-pub struct EnvelopedData2 {
-    pub version: cms::content_info::CmsVersion,
-    pub originator_info: Option<cms::enveloped_data::OriginatorInfo>,
-    pub recip_infos: cms::enveloped_data::RecipientInfos,
-    pub encrypted_content: EncryptedContentInfo2,
-    pub unprotected_attrs: Option<cms::cert::x509::attr::Attributes>,
-}
+// #[derive(Clone, Debug, Eq, PartialEq, Sequence )]
+// pub struct EnvelopedData2 {
+//     pub version: cms::content_info::CmsVersion,
+//     pub originator_info: Option<cms::enveloped_data::OriginatorInfo>,
+//     pub recip_infos: cms::enveloped_data::RecipientInfos,
+//     pub encrypted_content: EncryptedContentInfo2,
+//     pub unprotected_attrs: Option<cms::cert::x509::attr::Attributes>,
+// }
 
-#[derive(Clone, Debug, Eq, PartialEq, Sequence)]
-#[allow(missing_docs)]
-pub struct EncryptedContentInfo2 {
-    pub content_type: ObjectIdentifier,
-    pub content_enc_alg: AlgorithmIdentifier2,
+// #[derive(Clone, Debug, Eq, PartialEq, Sequence)]
+// #[allow(missing_docs)]
+// pub struct EncryptedContentInfo2 {
+//     pub content_type: ObjectIdentifier,
+//     pub content_enc_alg: AlgorithmIdentifier2,
     
-    #[asn1(context_specific = "0", tag_mode = "IMPLICIT", optional = "true")]
-    pub encrypted_content: Option<OctetString>,
-}
+//     #[asn1(context_specific = "0", tag_mode = "IMPLICIT", optional = "true")]
+//     pub encrypted_content: Option<OctetString>,
+// }
 
 
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-#[derive(Clone, Debug, Eq, PartialEq, PartialOrd, Ord, Sequence)]
-pub struct AlgorithmIdentifier2 {
-    /// Algorithm OID, i.e. the `algorithm` field in the `AlgorithmIdentifier`
-    /// ASN.1 schema.
-    pub oid: ObjectIdentifier,
+// //#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+// #[derive(Clone, Debug, Eq, PartialEq, PartialOrd, Ord, Sequence)]
+// pub struct AlgorithmIdentifier2 {
+//     /// Algorithm OID, i.e. the `algorithm` field in the `AlgorithmIdentifier`+
+//     /// ASN.1 schema.
+//     pub oid: ObjectIdentifier,
 
-    /// Algorithm `parameters`.
-    pub parameters: Option<Any>,
-    // The TR-34 examples have an extra field, which is either extra parameters or the actual encrypted data
-    pub parameters2: Option<Any>,
-}
+//     /// Algorithm `parameters`.
+//     pub parameters: Option<Any>,
+//     // The TR-34 examples have an extra field, which is either extra parameters or the actual encrypted data
+//     pub parameters2: Option<Any>,
+// }
 
 #[derive(Clone, Debug, Eq, PartialEq, PartialOrd, Ord, Sequence)]
 pub struct RsaOaepParams {
@@ -1054,8 +1495,13 @@ impl TR34Enveloped for TR34EnvelopedToken {
 
 
 pub fn get_cert_openssl(pem_contents: &str ) -> openssl::x509::X509 {
-    let key_pem = pem::parse(pem_contents).unwrap();
-    let key_openssl = openssl::pkcs12::Pkcs12::from_der (key_pem.contents()).unwrap().parse2("TR34").unwrap();
+    //let key_pem = pem::parse(pem_contents).unwrap();
+    let (_,doc) = der::Document::from_pem(pem_contents).unwrap();
+    println!("OpenSSL Version: {}", openssl::version::version());
+    //let provider = openssl::provider::Provider::load(None, "legacy").unwrap();
+
+    //let key_openssl = openssl::pkcs12::Pkcs12::from_der (key_pem.contents()).unwrap().parse2("TR34").unwrap();
+    let key_openssl = openssl::pkcs12::Pkcs12::from_der (doc.as_bytes()).unwrap().parse2("TR34").unwrap();
     return key_openssl.cert.unwrap();
 }
 
@@ -1064,23 +1510,24 @@ fn get_pub_key_openssl(pem_contents: &str ) -> openssl::pkey::PKey<openssl::pkey
     return cert.public_key().unwrap();
 }
 fn get_priv_key_openssl(pem_contents: &str ) -> openssl::pkey::PKey<openssl::pkey::Private> {
-    let key_pem = pem::parse(pem_contents).unwrap();
-    let key_openssl = openssl::pkcs12::Pkcs12::from_der (key_pem.contents()).unwrap().parse2("TR34").unwrap();
+    //let key_pem = pem::parse(pem_contents).unwrap();
+    let (_,doc) = der::Document::from_pem(pem_contents).unwrap();
+    let key_openssl = openssl::pkcs12::Pkcs12::from_der (doc.as_bytes()).unwrap().parse2("TR34").unwrap();
     return key_openssl.pkey.unwrap();
 }
 
 pub fn get_root_pub_key_openssl() -> openssl::pkey::PKey<openssl::pkey::Public> {
-    return get_pub_key_openssl(B_2_1_1_SAMPLE_ROOT_KEY_P12);
+    return get_pub_key_openssl(B_2_1_1_SAMPLE_ROOT_KEY_P12_2);
 }
 pub fn get_ca_kdh_openssl() -> openssl::pkey::PKey<openssl::pkey::Public> {
-    return get_pub_key_openssl(B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12);
+    return get_pub_key_openssl(B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12_REENCRYPTED);
 }
 pub fn get_ca_krd_openssl() -> openssl::pkey::PKey<openssl::pkey::Public> {
-    return get_pub_key_openssl(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12);
+    return get_pub_key_openssl(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12_REENCRYPTED);
 }
 
 fn get_kdh_1_pub_key() -> openssl::pkey::PKey<openssl::pkey::Public> {
-    return get_pub_key_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12);
+    return get_pub_key_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED);
 }
 
 fn get_cert_from_p12(pem_contents: &str) -> cms::cert::x509::Certificate {
@@ -1089,8 +1536,9 @@ fn get_cert_from_p12(pem_contents: &str) -> cms::cert::x509::Certificate {
     return cms::cert::x509::Certificate::from_der(&der).unwrap();
 }
 fn get_cert_from_p7(pem_contents: &str) -> cms::cert::x509::Certificate {
-    let der = pem::parse(pem_contents).unwrap();
-    let cms = cms::content_info::ContentInfo::from_der(&der.contents()).unwrap();
+    //let der = pem::parse(pem_contents).unwrap();
+    let (_,doc) = der::Document::from_pem(pem_contents).unwrap();
+    let cms = cms::content_info::ContentInfo::from_der(&doc.as_bytes()).unwrap();
     let signed_data: cms::signed_data::SignedData = cms.content.decode_as().unwrap();
     if let cms::cert::CertificateChoices::Certificate(cert) = signed_data.certificates.unwrap().0.get(0).unwrap() {
         return cert.clone();
@@ -1105,23 +1553,23 @@ fn get_ca_root_cert () -> cms::cert::x509::Certificate {
     return get_cert_from_p7(B_3_TR34_SAMPLE_ROOT_P7B);
 }
 fn get_ca_kdh_cert() -> cms::cert::x509::Certificate {
-    return get_cert_from_p12(B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12);
+    return get_cert_from_p12(B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12_REENCRYPTED);
 }
 fn get_ca_krd_cert() -> cms::cert::x509::Certificate {
-    return get_cert_from_p12(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12);
+    return get_cert_from_p12(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12_REENCRYPTED);
 }
 
 fn get_kdh_1_cert() -> cms::cert::x509::Certificate {
-    return get_cert_from_p12(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12);
+    return get_cert_from_p12(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED);
 }
 fn get_kdh_2_cert() -> cms::cert::x509::Certificate {
-    return get_cert_from_p12(B_2_1_6_TR34_SAMPLE_KDH_2_KEY_P12);
+    return get_cert_from_p12(B_2_1_6_TR34_SAMPLE_KDH_2_KEY_P12_RENCRYPTED);
 }
 fn get_krd_1_cert() -> cms::cert::x509::Certificate {
-    return get_cert_from_p12(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12);
+    return get_cert_from_p12(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12_REENCRYPTED);
 }
 pub fn get_krd_1_openssl() -> openssl::pkey::PKey<openssl::pkey::Private> {
-    return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12);
+    return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12_REENCRYPTED);
 }
 
 pub fn get_krd_1_pub_openssl() -> openssl::pkey::PKey<openssl::pkey::Public> {
@@ -1137,75 +1585,77 @@ pub fn get_krd_1_pub_openssl() -> openssl::pkey::PKey<openssl::pkey::Public> {
 
 #[test]
 fn decode_b_2_1_2_ca_kdh() {
-    let kdh_key_pem = pem::parse(B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12).unwrap();
+    //todo!()
+    //let kdh_key_pem = pem::parse(B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12).unwrap();
+    let (_,doc) = der::Document::from_pem(B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12).unwrap();
 
-    let kdh_key_cms = PFX::from_der ( kdh_key_pem.contents()).unwrap();
+    //let kdh_key_cms = PFX::from_der ( kdh_key_pem.contents()).unwrap();
+    let kdh_key_cms = <pkcs12::pfx::Pfx as der_old::Decode>::from_der ( doc.as_bytes()).unwrap();
 
-    assert! ( kdh_key_cms.version == 3);
-    assert! ( kdh_key_cms.mac_data.mac.digest_algorithm.oid == ID_SHA_1);
-    assert! ( kdh_key_cms.mac_data.mac.digest == OctetString::new(hex!("4FC97705BDC61724FAC6019C78DF1F210B7D30CE")).unwrap());
-    assert! ( kdh_key_cms.mac_data.mac_salt == OctetString::new(hex!("7D3C960C6C470C05")).unwrap());
+    assert! ( kdh_key_cms.version == pkcs12::pfx::Version::V3);
+    //assert! ( kdh_key_cms.mac_data.as_ref().unwrap().mac.digest_algorithm.oid == ID_SHA_1);
+    assert! ( kdh_key_cms.mac_data.as_ref().unwrap().mac.algorithm.oid == der_old::oid::db::rfc5912::ID_SHA_1);
+    assert! ( kdh_key_cms.mac_data.as_ref().unwrap().mac.digest == der_old::asn1::OctetString::new(hex!("4FC97705BDC61724FAC6019C78DF1F210B7D30CE")).unwrap());
+    assert! ( kdh_key_cms.mac_data.as_ref().unwrap().mac_salt == der_old::asn1::OctetString::new(hex!("7D3C960C6C470C05")).unwrap());
+    
+    assert! ( kdh_key_cms.auth_safe.content_type == der_old::oid::db::rfc5911::ID_DATA );
+    let auth_safe = <pkcs12::authenticated_safe::AuthenticatedSafe as der_old::Decode>::from_der(kdh_key_cms.auth_safe.content.value()).unwrap();
+    assert! ( auth_safe.get(0).unwrap().content_type == der_old::oid::db::rfc5911::ID_ENCRYPTED_DATA);
+    assert! ( auth_safe.get(1).unwrap().content_type == der_old::oid::db::rfc5911::ID_DATA);
 
-    assert! ( kdh_key_cms.authsafe.content_type == der::oid::db::rfc5911::ID_DATA );
-    //let content = kdh_key_cms.authsafe.content.decode_as::<cms::enveloped_data::EnvelopedData>();
-
-    //let contents = kdh_key_cms.authsafe.content;
-    let contents2 = AuthenticatedSafe::from_der(kdh_key_cms.authsafe.content.value()).unwrap();
-
-    assert! ( contents2.f1.content_type == ID_ENCRYPTED_DATA);
-    //let encrypted_data = cms::encrypted_data::EncryptedData::from_der(contents2.f1.content.value());
-   
-    assert! ( contents2.f2.content_type == der::oid::db::rfc5911::ID_DATA);
-    let data = SafeContents::from_der(contents2.f2.content.value()).unwrap();
-    assert!(data.b1.bag_id == ID_PKCS8_SHROUDED_KEY_BAG);
+    let data = <pkcs12::safe_bag::SafeContents as der_old::Decode>::from_der(auth_safe.get(1).unwrap().content.value()).unwrap();
+    assert!(data.get(0).unwrap().bag_id == ID_PKCS8_SHROUDED_KEY_BAG_OLD);
 }
 
 #[test]
 fn decode_b_2_2_1_1 (){
-    let issuer_and_serial_number = cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_1_ROOT_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap();
+    let (_,doc) = der::Document::from_pem(B_2_2_1_1_ROOT_ISSUER_AND_SERIAL_NUMBER).unwrap();
+    let issuer_and_serial_number = cms::cert::IssuerAndSerialNumber::from_der(doc.as_bytes()).unwrap();
 
-    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "TR34 Sample Root", 223338299393);
+    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "CN=TR34 Sample Root,O=TR34 Samples,C=US", 223338299393);
 }
 
 #[test]
 fn decode_b_2_2_1_2 (){
-    let issuer_and_serial_number = cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_2_CA_KDH_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap();
+    let (_,doc) = der::Document::from_pem(B_2_2_1_2_CA_KDH_ISSUER_AND_SERIAL_NUMBER).unwrap();
+    let issuer_and_serial_number = cms::cert::IssuerAndSerialNumber::from_der(doc.as_bytes()).unwrap();
 
-    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "TR34 Sample Root", 223338299397);
+    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "CN=TR34 Sample Root,O=TR34 Samples,C=US", 223338299397);
 }
 
 #[test]
 fn decode_b_2_2_1_3 (){
-    let issuer_and_serial_number = cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_3_CA_KRD_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap();
+    let (_,doc) = der::Document::from_pem(B_2_2_1_3_CA_KRD_ISSUER_AND_SERIAL_NUMBER).unwrap();
+    let issuer_and_serial_number = cms::cert::IssuerAndSerialNumber::from_der(doc.as_bytes()).unwrap();
     
-    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "TR34 Sample Root", 223338299398);
+    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "CN=TR34 Sample Root,O=TR34 Samples,C=US", 223338299398);
 }
 
 #[test]
 fn decode_b_2_2_1_4 (){
     let issuer_and_serial_number = cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_4_KDH_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap();
     
-    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "TR34 Sample CA KDH", 223338299398);
+    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "CN=TR34 Sample CA KDH,O=TR34 Samples,C=US", 223338299398);
 }
 
 #[test]
 fn decode_b_2_2_1_5 (){
     let issuer_and_serial_number = cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_5_KDH_2_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap();
     
-    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "TR34 Sample CA KDH", 223338299399);
+    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "CN=TR34 Sample CA KDH,O=TR34 Samples,C=US", 223338299399);
 }
 #[test]
 fn decode_b_2_2_1_6 (){
     let issuer_and_serial_number = cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap();
     
-    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "TR34 Sample CA KRD", 223338299399);
+    decode_ca_kdh_issuer_and_serial_number ( &issuer_and_serial_number, "CN=TR34 Sample CA KRD,O=TR34 Samples,C=US", 223338299399);
 }
 
 #[test]
 fn decode_b_2_1_3_crl() {
     let crl_pem = pem::parse(B_2_1_3_TR34_SAMPLE_KDH_CRL).unwrap();
 
-    let crl = cms::cert::x509::crl::CertificateList::from_der ( crl_pem.contents()).unwrap();
+    let crl: cms::cert::x509::crl::CertificateList<cms::cert::x509::certificate::Rfc5280> = cms::cert::x509::crl::CertificateList::from_der ( crl_pem.contents()).unwrap();
 
     assert! ( crl.tbs_cert_list.version == cms::cert::x509::Version::V2);
     assert! ( crl.tbs_cert_list.signature.oid == ID_SHA_256_WITH_RSA_ENCRYPTION2);
@@ -1217,7 +1667,7 @@ fn decode_b_2_1_3_crl() {
     assert! ( crl.tbs_cert_list.next_update.unwrap().to_date_time() == der::DateTime::new ( 2010, 12, 2, 17, 33, 30).unwrap());
     assert! ( crl.tbs_cert_list.crl_extensions.is_none() );
 
-    let revoked_cert1 = crl.tbs_cert_list.revoked_certificates.as_ref().unwrap().get(0).unwrap();
+    let revoked_cert1: &cms::cert::x509::crl::RevokedCert<_> = crl.tbs_cert_list.revoked_certificates.as_ref().unwrap().get(0).unwrap();
     assert! ( revoked_cert1.crl_entry_extensions.is_none());
     assert! ( revoked_cert1.revocation_date.to_date_time() == der::DateTime::new ( 2010, 11, 2, 17, 28, 13).unwrap());
     assert! ( revoked_cert1.serial_number.as_bytes() == &223338299400i64.to_be_bytes()[3..]);
@@ -1265,9 +1715,9 @@ fn decode_b_2_2_2_4_aes_key_block() {
 #[test]
 fn decode_b_2_2_3_1_sample_tdea_enveloped_data() {
     let mb_enveloped_data = cms::enveloped_data::EnvelopedData::from_der(pem::parse(B_2_2_3_1_TDEA_ENVELOPED_DATA).unwrap().contents()).unwrap();
-    let mb_enveloped_data_broken2 = EnvelopedData2::from_der(pem::parse(B_2_2_3_1_TDEA_ENVELOPED_DATA_BROKEN).unwrap().contents()).unwrap();
+    //let mb_enveloped_data_broken2 = EnvelopedData2::from_der(pem::parse(B_2_2_3_1_TDEA_ENVELOPED_DATA_BROKEN).unwrap().contents()).unwrap();
     let token = TR34EnvelopedToken::from_der( pem::parse(B_2_2_3_1_TDEA_ENVELOPED_DATA).unwrap().contents()).unwrap();
-    assert! ( mb_enveloped_data.encrypted_content.encrypted_content.as_ref().unwrap().as_bytes() == mb_enveloped_data_broken2.encrypted_content.content_enc_alg.parameters2.as_ref().unwrap().value()) ;
+    //assert! ( mb_enveloped_data.encrypted_content.encrypted_content.as_ref().unwrap().as_bytes() == mb_enveloped_data_broken2.encrypted_content.content_enc_alg.parameters2.as_ref().unwrap().value()) ;
     
     assert! ( mb_enveloped_data.version == cms::content_info::CmsVersion::V0);
     assert! ( mb_enveloped_data.originator_info.is_none() );
@@ -1308,7 +1758,7 @@ fn decode_b_2_2_3_1_sample_tdea_enveloped_data() {
     let decryption_object = TR34DecryptOpenssl::new(
             |id| {
                 assert! ( id == &cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
-                return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12);
+                return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12_REENCRYPTED);
             });
     let decrypted_content = token.decrypt(decryption_object);
     assert! ( decrypted_content.unwrap() == pem::parse(B_2_2_2_1_TR34_SAMPLE_TDEA_ENCRYPTED_CONTENT_FILE).unwrap().contents());
@@ -1322,10 +1772,10 @@ fn decode_b_2_2_3_2_sample_aes_enveloped_data() {
     let mb_enveloped_data = cms::enveloped_data::EnvelopedData::from_der(pem::parse(B_2_2_3_2_AES_ENVELOPED_DATA).unwrap().contents()).unwrap();
     let token = TR34EnvelopedToken::from_der(pem::parse(B_2_2_3_2_AES_ENVELOPED_DATA).unwrap().contents()).unwrap();
 
-    let mb_enveloped_data_broken = pem::parse(B_2_2_3_2_AES_ENVELOPED_DATA_BROKEN).unwrap();
-    let mb_enveloped_data_broken2 = EnvelopedData2::from_der(mb_enveloped_data_broken.contents()).unwrap();
+    //let mb_enveloped_data_broken = pem::parse(B_2_2_3_2_AES_ENVELOPED_DATA_BROKEN).unwrap();
+    //let mb_enveloped_data_broken2 = EnvelopedData2::from_der(mb_enveloped_data_broken.contents()).unwrap();
 
-    assert! ( mb_enveloped_data.encrypted_content.encrypted_content.as_ref().unwrap().as_bytes() == mb_enveloped_data_broken2.encrypted_content.content_enc_alg.parameters2.as_ref().unwrap().value()) ;
+    //assert! ( mb_enveloped_data.encrypted_content.encrypted_content.as_ref().unwrap().as_bytes() == mb_enveloped_data_broken2.encrypted_content.content_enc_alg.parameters2.as_ref().unwrap().value()) ;
     
     assert! ( mb_enveloped_data.version == cms::content_info::CmsVersion::V0);
     assert! ( mb_enveloped_data.originator_info.is_none() );
@@ -1365,7 +1815,7 @@ fn decode_b_2_2_3_2_sample_aes_enveloped_data() {
     // Has a mistake in AES decryption, see patches in TR34DecryptCEKOpenssl.decrypt_content
     let decryption_object = TR34DecryptOpenssl::new(|id| {
         assert!(id == &get_b_2_2_1_6_krd_1_id());
-        return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12);
+        return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12_REENCRYPTED);
     });
     let decrypted_content = token.decrypt(decryption_object).unwrap();
     println! ( "Faulty sample, the decrypted content should use TR34Block, not the modified TRBlock2");
@@ -1391,7 +1841,7 @@ fn test_b_2_2_4_1_signed_attributes () {
     let pem = pem::parse(B_2_2_4_SAMPLE_SIGNED_ATTRIBUTES_1_PASS_DER).unwrap();
     // Need to use a reader so can call decode_implicit, otherwise decode explicit is called
     let mut reader = der::SliceReader::new(&pem.contents()).unwrap();
-    let ctx = der::asn1::ContextSpecific::<cms::signed_data::SignedAttributes>::decode_implicit(&mut reader, der::TagNumber::new(0));
+    let ctx = der::asn1::ContextSpecific::<cms::signed_data::SignedAttributes>::decode_implicit(&mut reader, der::TagNumber(0));
     let signed_attrs = ctx.unwrap().unwrap().value;
 
     assert! ( signed_attrs.len() == 4);
@@ -1437,7 +1887,7 @@ fn test_b_2_2_5_1_signed_attributes_2_pass () {
     assert! ( signed_attr_2.values.get(0).unwrap() == &Any::new(der::Tag::OctetString, "A0256K0TB00E0000".as_bytes()).unwrap() );
 
     let signed_attr_3 = signed_attrs.get(2).unwrap();
-    assert! ( signed_attr_3.oid == tr34::ID_RANDOM_NONCE);
+    assert! ( signed_attr_3.oid == PKCS_9_AT_RANDOM_NONCE);
     assert! ( signed_attr_3.values.len() == 1);
     assert! ( signed_attr_3.values.get(0).unwrap() == &Any::new(der::Tag::OctetString, hex!("167EB0E72781E4940112233445566778")).unwrap());
 
@@ -1589,12 +2039,13 @@ fn decode_b_8_ktkdh_1_pass() {
     let decrypt_using_krd_openssl = keyblock::tr34openssl::TR34DecryptOpenssl::new ( 
         | id| {
         assert! ( id == &cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
-        return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12);
+        return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12_REENCRYPTED);
         //return get_priv_key_openssl(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12);
     });
 
-    let decryped_payload: Result<Vec<u8>, tr34::Error> = key_token.decrypt(decrypt_using_krd_openssl);
+    let decryped_payload: Result<Vec<u8>, _> = key_token.decrypt(decrypt_using_krd_openssl);
     assert! ( decryped_payload.is_ok());
+    println! ( "decrypted={:02X?}", decryped_payload);
     assert! ( decryped_payload.unwrap() == pem::parse(B_2_2_2_3_TR34_SAMPLE_TDEA_ENCRYPTED_CONTENT_PEM).unwrap().contents());
 
     assert! ( key_token.get_key_block_header().unwrap() == "A0256K0TB00E0000".as_bytes());
@@ -1606,7 +2057,6 @@ fn decode_b_8_ktkdh_1_pass() {
     assert! ( key_block_header.get_mode() == keyblock::KeyMode::B_ENCRYPT_WRAP_DECRYPT_UNWRAP);
     assert! ( key_block_header.get_exportability() == keyblock::KeyExportability::E_EXPORTABLE);
     
-        
 }
 
 
@@ -1652,7 +2102,7 @@ fn decode_b_9_ktkdh_2_pass() {
     assert! ( key_token.get_key_block_header().unwrap() == "A0256K0TB00E0000".as_bytes());
                                                    
     let signed_attr_3 = signed_attrs.get(2).unwrap();
-    assert! ( signed_attr_3.oid == tr34::ID_RANDOM_NONCE);
+    assert! ( signed_attr_3.oid == PKCS_9_AT_RANDOM_NONCE);
     assert! ( signed_attr_3.values.len() == 1);
     assert! ( signed_attr_3.values.get(0).unwrap() == &Any::new(der::Tag::OctetString, [22,126,176,231,39,129,228,148,1,18,35,52,69,86,103,120]).unwrap() );
 
@@ -1669,7 +2119,7 @@ fn decode_b_9_ktkdh_2_pass() {
     assert! ( key_token.verify_signature(verify_with_kdh_1) == false);
 
     assert! (signed_data.encap_content_info.econtent_type == ID_ENVELOPED_DATA);
-    assert! (signed_data.encap_content_info.econtent.as_ref().unwrap().header().unwrap().tag == der::Tag::OctetString);
+    assert! (signed_data.encap_content_info.econtent.as_ref().unwrap().header().tag() == der::Tag::OctetString);
     
     let mb_enveloped_data = cms::enveloped_data::EnvelopedData::from_der ( signed_data.encap_content_info.econtent.unwrap().value()).unwrap();
     assert! ( mb_enveloped_data == cms::enveloped_data::EnvelopedData::from_der ( pem::parse(B_2_2_3_1_TDEA_ENVELOPED_DATA).unwrap().contents()).unwrap());
@@ -1677,7 +2127,7 @@ fn decode_b_9_ktkdh_2_pass() {
     let decrypt_with_krd = TR34DecryptOpenssl::new (
         | id | {
             assert! ( id == &cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
-            return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12)
+            return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12_REENCRYPTED)
         } );
 
     let decrypted_payload = key_token.decrypt(decrypt_with_krd).unwrap();
@@ -1749,7 +2199,7 @@ fn decode_b_10_ca_rebind_token() {
     // Different to TR-34, which says there is a single sequence with on issuer... have to a dodgty to parse the two blocks
     println! ( "Faulty Sample: Missing a sequence tag in the esigned content");
     let as_seq = Any::new ( der::Tag::Sequence, signed_inner.encap_content_info.econtent.unwrap().value()).unwrap();
-    let unbind_id = as_seq.decode_as::<tr34::UbtCaUnbind>().unwrap();
+    let unbind_id = as_seq.decode_as::<UbtCaUnbind>().unwrap();
 
     assert! ( unbind_id.id_krd == cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
 
@@ -1760,7 +2210,7 @@ fn decode_b_10_ca_rebind_token() {
     assert! ( rebind_token.get_new_kdh_cred() == get_kdh_2_cert());
 
     let signer_with_ca_krd = TR34SignOpenssl::new (
-        get_priv_key_openssl(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12),
+        get_priv_key_openssl(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12_REENCRYPTED),
         cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_3_CA_KRD_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
 
     let built_ca_rebind_token2 = TR34CaRebindToken::build (
@@ -1813,7 +2263,7 @@ fn decode_b_11_kdh_rebind() {
     assert! ( signed_attr_1.values.get(0).unwrap().decode_as::<ObjectIdentifier>().unwrap() == ID_SIGNED_DATA );
     
     let signed_attr_2 = outer_signed_attrs.get(1).unwrap();
-    assert! ( signed_attr_2.oid == tr34::ID_RANDOM_NONCE);
+    assert! ( signed_attr_2.oid == PKCS_9_AT_RANDOM_NONCE);
     assert! ( signed_attr_2.values.len() == 1);
     assert! ( signed_attr_2.values.get(0).unwrap().decode_as::<OctetString>().unwrap() == OctetString::new([125,234,28,0,137,78,36,106]).unwrap() );
 
@@ -1844,7 +2294,7 @@ fn decode_b_11_kdh_rebind() {
     assert! ( rebind_token.get_random_number().unwrap() == hex!("7D EA 1C 00 89 4E 24 6A"));
 
     let signer_with_kdh_1 = TR34SignOpenssl::new (
-        get_priv_key_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12),
+        get_priv_key_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED),
         cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_4_KDH_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
   
     let built_kdh_rebind_token = TR34KdhRebindToken::build(
@@ -1863,7 +2313,7 @@ fn decode_b_11_kdh_rebind() {
 fn decode_b_12 () {
     let rngtoken = cms::cert::x509::attr::Attribute::from_der(pem::parse(B_12_KRD_RANDOM_NUMBER_TOKEN).unwrap().contents()).unwrap();
     let rngtoken2 = TR34RandomNumberToken::from_der(pem::parse(B_12_KRD_RANDOM_NUMBER_TOKEN).unwrap().contents()).unwrap();
-    assert! ( rngtoken.oid == tr34::ID_RANDOM_NONCE);
+    assert! ( rngtoken.oid == PKCS_9_AT_RANDOM_NONCE);
     assert! ( rngtoken.values.into_vec() == vec![Any::new(der::Tag::OctetString, hex!("167EB0E72781E4940112233445566778")).unwrap()]);
     assert! ( rngtoken2.get_random_number().unwrap() == hex!("167EB0E72781E4940112233445566778"));
 
@@ -1905,7 +2355,7 @@ fn decode_b_13_ca_unbind () {
    
     // There seems to be a missing SEQUENCE in the stream, decode with a dummy header
     let econtent_as_sequence = Any::new( der::Tag::Sequence, econtents_as_octet_string.as_bytes()).unwrap();
-    let content = econtent_as_sequence.decode_as::<tr34::UbtCaUnbind>().unwrap();
+    let content = econtent_as_sequence.decode_as::<UbtCaUnbind>().unwrap();
 
     // Confirm that main payload has recognised ids
     assert! ( content.id_kdh == get_b_2_2_1_4_kdh_1_id());
@@ -1917,7 +2367,7 @@ fn decode_b_13_ca_unbind () {
     assert! ( unbind_id2.id_kdh == cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_4_KDH_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
 
     let signer_with_ca_krd = TR34SignOpenssl::new (
-        get_priv_key_openssl(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12),
+        get_priv_key_openssl(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12_REENCRYPTED),
         cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_3_CA_KRD_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
     
     let built_ca_rebind_token2 = TR34CaUnbindToken::build(
@@ -1936,7 +2386,7 @@ fn decode_b_13_ca_unbind () {
 fn decode_b_14_kdh_unbind () {
     let pem = pem::parse(B_14_UBT_KDH_UNBIND).unwrap();
     let cms_content = cms::content_info::ContentInfo::from_der(pem.contents()).unwrap();
-    let unbind_token = tr34::TR34KdhUnbindToken::from_der(pem.contents()).unwrap();
+    let unbind_token = TR34KdhUnbindToken::from_der(pem.contents()).unwrap();
     assert! (cms_content.content_type == ID_SIGNED_DATA);
 
     let signed_data: cms::signed_data::SignedData = cms_content.content.decode_as().unwrap();
@@ -1963,7 +2413,7 @@ fn decode_b_14_kdh_unbind () {
     assert! ( signed_attr_1.values.get(0).unwrap() == &der::oid::db::rfc5911::ID_DATA.into());
         
     let signed_attr_2 = signed_attrs.get(1).unwrap();
-    assert! ( signed_attr_2.oid == tr34::ID_RANDOM_NONCE);
+    assert! ( signed_attr_2.oid == PKCS_9_AT_RANDOM_NONCE);
     assert! ( signed_attr_2.values.get(0).unwrap() == &Any::new(der::Tag::OctetString, hex!("7DEA1C00894E246A")).unwrap());
 
     assert! ( unbind_token.get_random_number().unwrap() == hex!("7DEA1C00894E246A"));
@@ -1992,10 +2442,10 @@ fn decode_b_14_kdh_unbind () {
     assert! (krd_id2.unwrap() == cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
 
     let signer_with_kdh_1 = TR34SignOpenssl::new (
-        get_priv_key_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12),
+        get_priv_key_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED),
         cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_4_KDH_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
     
-    let built_kdh_unbind_token2 = tr34::TR34KdhUnbindToken::build(
+    let built_kdh_unbind_token2 = TR34KdhUnbindToken::build(
         &cms::cert::IssuerAndSerialNumber::from_der(pem::parse(B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap(),
         &get_ca_kdh_crl(),
         &hex!("7DEA1C00894E246A"),
@@ -2011,23 +2461,27 @@ fn decode_b_14_kdh_unbind () {
 
 
 fn decode_ca_kdh_issuer_and_serial_number (issuer_and_serial_number: &cms::cert::IssuerAndSerialNumber, issuer_name:&str, expected_serial_number: u64) {
-     
-    assert! ( issuer_and_serial_number.issuer.0.len() == 3);
-    let signer_issuer_1 = issuer_and_serial_number.issuer.0.get(0).unwrap();
-    let signer_issuer_2 = issuer_and_serial_number.issuer.0.get(1).unwrap();
-    let signer_issuer_3 = issuer_and_serial_number.issuer.0.get(2).unwrap();
 
-    let signer_issuer_1_attribute_1 = signer_issuer_1.0.get(0).unwrap();
-    assert! ( signer_issuer_1_attribute_1.oid == COUNTRY_NAME );
-    assert! ( signer_issuer_1_attribute_1.value.decode_as::<der::asn1::PrintableString>().unwrap().to_string() == "US" );
+    println! ( "issuer={:?}", issuer_and_serial_number.issuer.to_string());
+    assert_eq!( issuer_and_serial_number.issuer.to_string(), issuer_name);
+    
+    // assert! ( issuer_and_serial_number.issuer.0.len() == 3);
+    // let signer_issuer_1 = issuer_and_serial_number.issuer.0.get(0).unwrap();
+    // let signer_issuer_2 = issuer_and_serial_number.issuer.0.get(1).unwrap();
+    // let signer_issuer_3 = issuer_and_serial_number.issuer.0.get(2).unwrap();
+    // assert_eq! ( issuer_and_serial_number.issuer.country(), der::asn1::PrintableStringRef::new("US") );
 
-    let signer_issuer_2_attribute_1 = signer_issuer_2.0.get(0).unwrap();
-    assert! ( signer_issuer_2_attribute_1.oid == der::oid::db::rfc4519::ORGANIZATION_NAME);
-    assert! ( signer_issuer_2_attribute_1.value.decode_as::<der::asn1::PrintableString>() == der::asn1::PrintableString::new("TR34 Samples") );
+    // let signer_issuer_1_attribute_1 = signer_issuer_1.0.get(0).unwrap();
+    // assert! ( signer_issuer_1_attribute_1.oid == COUNTRY_NAME );
+    // assert! ( signer_issuer_1_attribute_1.value.decode_as::<der::asn1::PrintableString>().unwrap().to_string() == "US" );
 
-    let signer_issuer_3_attribute_1 = signer_issuer_3.0.get(0).unwrap();
-    assert! ( signer_issuer_3_attribute_1.oid == der::oid::db::rfc4519::COMMON_NAME);
-    assert! ( signer_issuer_3_attribute_1.value.decode_as::<der::asn1::PrintableString>() == der::asn1::PrintableString::new(issuer_name));
+    // let signer_issuer_2_attribute_1 = signer_issuer_2.0.get(0).unwrap();
+    // assert! ( signer_issuer_2_attribute_1.oid == der::oid::db::rfc4519::ORGANIZATION_NAME);
+    // assert! ( signer_issuer_2_attribute_1.value.decode_as::<der::asn1::PrintableString>() == der::asn1::PrintableString::new("TR34 Samples") );
+
+    // let signer_issuer_3_attribute_1 = signer_issuer_3.0.get(0).unwrap();
+    // assert! ( signer_issuer_3_attribute_1.oid == der::oid::db::rfc4519::COMMON_NAME);
+    // assert! ( signer_issuer_3_attribute_1.value.decode_as::<der::asn1::PrintableString>() == der::asn1::PrintableString::new(issuer_name));
 
     assert! ( issuer_and_serial_number.serial_number.as_bytes().len() == 5);
     let mut serial_number_as_8_byte_array = [0u8; 8];
@@ -2081,7 +2535,8 @@ fn decode_from_pem ( pem_contents: &str ) -> Any{
 
 
 const ID_SHA_256_WITH_RSA_ENCRYPTION2: der::asn1::ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.11");
-const ID_PKCS8_SHROUDED_KEY_BAG: der::asn1::ObjectIdentifier= ObjectIdentifier::new_unwrap("1.2.840.113549.1.12.10.1.2");
+//const ID_PKCS8_SHROUDED_KEY_BAG: der::asn1::ObjectIdentifier= ObjectIdentifier::new_unwrap("1.2.840.113549.1.12.10.1.2");
+const ID_PKCS8_SHROUDED_KEY_BAG_OLD: der_old::asn1::ObjectIdentifier= der_old::oid::ObjectIdentifier::new_unwrap("1.2.840.113549.1.12.10.1.2");
 
 
 #[test]
@@ -2102,10 +2557,10 @@ fn test_encode_1_pass_key_token () {
     let key_to_transport = [3u8; 24];
     
     let encrypt_with_krd = keyblock::tr34openssl::TR34EncryptOpenssl::new (
-        get_pub_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12),
+        get_pub_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12_REENCRYPTED),
         get_b_2_2_1_6_krd_1_id());
     let sign_with_kdh = TR34SignOpenssl::new(
-         get_priv_key_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12),
+         get_priv_key_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED),
          get_b_2_2_1_4_kdh_1_id());
 
     let token = TR34KeyToken::build ( 
@@ -2124,7 +2579,7 @@ fn test_encode_1_pass_key_token () {
         
     let decrypt_with_krd = TR34DecryptOpenssl::new(|issuer_id| {
         assert! ( issuer_id == &get_b_2_2_1_6_krd_1_id());
-        return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12);
+        return get_priv_key_openssl(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12_REENCRYPTED);
     });
     let recovered_key2 = token.get_plaintext_key2(decrypt_with_krd);
     assert! ( recovered_key2.unwrap() == key_to_transport );
@@ -2137,3 +2592,392 @@ fn test_encode_1_pass_key_token () {
 
 
 
+
+
+
+
+#[test]
+fn decode_b_2_1_1_ca_openssl() {
+    let ca_key_pem = pem::parse(B_2_1_1_SAMPLE_ROOT_KEY_P12_2).unwrap();
+    let ca_key_openssl = openssl::pkcs12::Pkcs12::from_der ( ca_key_pem.contents()).unwrap().parse2("TR34").unwrap();
+
+    let ca_cert = ca_key_openssl.cert.unwrap();
+    assert! ( ca_cert.as_ref().serial_number() == openssl::asn1::Asn1Integer::from_bn(&openssl::bn::BigNum::from_dec_str("223338299393").unwrap()).unwrap().as_ref());
+    assert! ( format!("{:?}",ca_cert.as_ref().subject_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample Root\"]" );
+    assert! ( format!("{:?}",ca_cert.as_ref().issuer_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample Root\"]" );
+    assert! ( ca_cert.as_ref().issuer_name_hash() == 1388095582);
+
+    let priv_key = ca_key_openssl.pkey.unwrap();
+    assert! ( priv_key.id() == openssl::pkey::Id::RSA);
+    assert! ( priv_key.rsa().unwrap().size() == 2048 / 8 );
+
+    // No cert chain on the root key
+    assert! ( ca_key_openssl.ca.is_none());
+
+    // Root CA key is self signed
+    let verified = ca_cert.verify(&ca_cert.as_ref().public_key().unwrap()).unwrap();
+    assert! ( verified == true);
+}
+
+
+#[test]
+fn decode_b_2_1_2_ca_kdh_openssl() {
+    let root_public_key = get_root_pub_key_openssl();
+
+    let kdh_key_pem = pem::parse(B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12_REENCRYPTED).unwrap();
+    let kdh_key_openssl = openssl::pkcs12::Pkcs12::from_der ( kdh_key_pem.contents()).unwrap().parse2("TR34").unwrap();
+    let kdh_cert = kdh_key_openssl.cert.unwrap();
+
+    let verified = kdh_cert.verify(&root_public_key).unwrap();
+    assert! ( verified == true);
+    assert! ( kdh_cert.as_ref().serial_number() == openssl::asn1::Asn1Integer::from_bn(&openssl::bn::BigNum::from_dec_str("223338299397").unwrap()).unwrap().as_ref());
+    assert! ( format!("{:?}",kdh_cert.as_ref().subject_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample CA KDH\"]" );
+    assert! ( format!("{:?}",kdh_cert.as_ref().issuer_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample Root\"]" );
+    assert! ( kdh_cert.as_ref().issuer_name_hash() == 1388095582);
+}
+
+#[test]
+fn decode_b_2_1_4_ca_krd_openssl() {
+    let root_public_key = get_root_pub_key_openssl();
+
+    let ca_krd_pem = pem::parse(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12_REENCRYPTED).unwrap();
+    let ca_krd_openssl = openssl::pkcs12::Pkcs12::from_der ( ca_krd_pem.contents()).unwrap().parse2("TR34").unwrap();
+    let krd_cert = ca_krd_openssl.cert.as_ref().unwrap();
+    
+    assert! ( krd_cert.verify(&root_public_key).unwrap() == true);
+    
+    assert! ( krd_cert.as_ref().serial_number().to_bn().unwrap() == openssl::bn::BigNum::from_dec_str("223338299398").unwrap());
+    assert! ( format!("{:?}",krd_cert.as_ref().subject_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample CA KRD\"]" );
+    assert! ( format!("{:?}",krd_cert.as_ref().issuer_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample Root\"]" );
+    assert! ( krd_cert.as_ref().issuer_name_hash() == 1388095582);
+}
+
+#[test]
+fn decode_b_2_1_5_kdh_1_openssl() {
+    let kdh_1_pem = pem::parse(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED).unwrap();
+    let kdh_1_openssl = openssl::pkcs12::Pkcs12::from_der ( kdh_1_pem.contents()).unwrap().parse2("TR34").unwrap();
+
+    let kdh_1_cert = kdh_1_openssl.cert.unwrap();
+    assert! ( kdh_1_cert.verify(&get_ca_kdh_openssl()).unwrap() == true);
+    assert! ( kdh_1_cert.as_ref().serial_number().to_bn().unwrap() == openssl::bn::BigNum::from_dec_str("223338299398").unwrap());
+    assert! ( format!("{:?}",kdh_1_cert.as_ref().subject_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample KDH 1\"]" );
+    assert! ( format!("{:?}",kdh_1_cert.as_ref().issuer_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample CA KDH\"]" );
+    assert! ( kdh_1_cert.as_ref().issuer_name_hash() == 918036607);
+}
+
+#[test]
+fn decode_b_2_1_6_kdh_2_openssl() {
+    let kdh_2_pem = pem::parse(B_2_1_6_TR34_SAMPLE_KDH_2_KEY_P12_RENCRYPTED).unwrap();
+    let kdh_2_openssl = openssl::pkcs12::Pkcs12::from_der ( kdh_2_pem.contents()).unwrap().parse2("TR34").unwrap();
+
+    let kdh_2_cert = kdh_2_openssl.cert.unwrap();
+    assert! ( kdh_2_cert.verify(&get_ca_kdh_openssl()).unwrap() == true);
+    assert! ( kdh_2_cert.as_ref().serial_number().to_bn().unwrap() == openssl::bn::BigNum::from_dec_str("223338299399").unwrap());
+    assert! ( format!("{:?}",kdh_2_cert.as_ref().subject_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample KDH 2\"]" );
+    assert! ( format!("{:?}",kdh_2_cert.as_ref().issuer_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample CA KDH\"]" );
+    assert! ( kdh_2_cert.as_ref().issuer_name_hash() == 918036607);
+}
+
+#[test]
+fn decode_b_2_1_7_krd_1_openssl() {
+    let krd_1_epm = pem::parse(B_2_1_7_TR34_SAMPLE_KRD_1_KEY_P12_REENCRYPTED).unwrap();
+    let krd_1_openssl = openssl::pkcs12::Pkcs12::from_der ( krd_1_epm.contents()).unwrap().parse2("TR34").unwrap();
+
+    let krd_1_cert = krd_1_openssl.cert.unwrap();
+    assert! ( krd_1_cert.verify(&get_ca_krd_openssl()).unwrap() == true);
+    assert! ( krd_1_cert.as_ref().serial_number().to_bn().unwrap() == openssl::bn::BigNum::from_dec_str("223338299399").unwrap());
+    assert! ( format!("{:?}",krd_1_cert.as_ref().subject_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample KRD 1\"]" );
+    assert! ( format!("{:?}",krd_1_cert.as_ref().issuer_name()) == "[countryName = \"US\", organizationName = \"TR34 Samples\", commonName = \"TR34 Sample CA KRD\"]" );
+    assert! ( krd_1_cert.as_ref().issuer_name_hash() == 3838194345);
+}
+
+
+
+ #[test]
+fn decode_b_2_2_3_1_sample_tdea_enveloped_data_openssl() {
+    // Have to add the contentInfo wrapper around the file to make openssl import it
+    let enveloped_data = <der::Any as der::Decode>::from_der(pem::parse(B_2_2_3_1_TDEA_ENVELOPED_DATA).unwrap().contents()).unwrap();
+    let content_info = cms::content_info::ContentInfo { content: enveloped_data,  content_type: der::oid::db::rfc5911::ID_ENVELOPED_DATA};
+
+    let content_info_openssl = openssl::cms::CmsContentInfo::from_der(&der::Encode::to_der(&content_info).unwrap()).unwrap();
+
+    let result = content_info_openssl.decrypt_without_cert_check(&get_krd_1_openssl());
+
+    println! ( "{result:?}");
+}
+
+
+ #[test]
+fn decode_b_2_2_3_2_sample_aes_enveloped_data_openssl() {
+    // Have to add the contentInfo wrapper around the file to make openssl import it
+    let enveloped_data = <der::Any as der::Decode>::from_der(pem::parse(B_2_2_3_2_AES_ENVELOPED_DATA).unwrap().contents()).unwrap();
+    let content_info = cms::content_info::ContentInfo { content: enveloped_data,  content_type: der::oid::db::rfc5911::ID_ENVELOPED_DATA};
+
+    let content_info_openssl = openssl::cms::CmsContentInfo::from_der(&der::Encode::to_der(&content_info).unwrap()).unwrap();
+
+    let result = content_info_openssl.decrypt_without_cert_check(&get_krd_1_openssl());
+
+    println! ( "{result:?}");
+}
+
+
+// This file is just the attributes part of a CMS structure, do not think openssl has a dedicated api to read it.
+ #[test]
+fn decode_b_2_2_5_1_signed_attributes_2_pass () {
+    let _pem = pem::parse(B_2_2_5_SAMPLE_AUTHENTICATED_ATTRIBUTES_2_PASS_PEM).unwrap();
+ 
+}
+
+
+
+#[test]
+fn decode_b_3_root_ca_openssl () {
+    let _token_openssl = openssl::cms::CmsContentInfo::from_der(pem::parse(B_3_TR34_SAMPLE_ROOT_P7B).unwrap().contents()).unwrap();
+   
+    // there are useful certs in the certs field, but there doens't seem to be an API to retreive them!
+    // can be done with cmdline openssl cms ... -certsout <filename>
+    
+}
+
+
+#[test]
+fn decode_b_4_ca_kdh_openssl () {
+   
+    let _token_openssl_pkcs7 = openssl::pkcs7::Pkcs7::from_der(pem::parse(B_4_CA_KDH_P7B).unwrap().contents()).unwrap();
+    let mut _token_openssl_cms = openssl::cms::CmsContentInfo::from_der(pem::parse(B_4_CA_KDH_P7B).unwrap().contents()).unwrap();
+
+    let mut certs = openssl::stack::Stack::new().unwrap();
+    certs.push (get_cert_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED)).unwrap();
+   
+    //let certs = openssl::stack::Stack::<X509>::new().unwrap();
+    //let x = token_openssl_pkcs7.signers(&certs, openssl::pkcs7::Pkcs7Flags::NOINTERN).unwrap();
+ 
+}
+
+#[test]
+fn decode_b_5_ca_krd_openssl () {
+    
+    let _token_openssl = openssl::cms::CmsContentInfo::from_der(pem::parse(B_5_SAMPLE_CA_KRD_P7B).unwrap().contents()).unwrap();
+    // let token_openssl = cms::content_info::ContentInfo::from_der(pem::parse(B_5_SAMPLE_CA_KRD_P7B).unwrap().contents()).unwrap();
+
+    // assert_eq! ( token_openssl.content_type, ID_SIGNED_DATA);
+    // //let signed_data = cms::signed_data::SignedData::from_der();
+    // let signed_data = token_openssl.content.decode_as::<cms::signed_data::SignedData>().unwrap();
+    // assert_eq! ( signed_data.crls, None);
+    // assert_eq! ( signed_data.digest_algorithms.len(), 0);
+    // assert_eq! ( signed_data.encap_content_info, EncapsulatedContentInfo{econtent_type: ID_DATA, econtent: None});
+
+
+    // println! ( "{:02X?}", signed_data);
+}
+
+
+#[test]
+#[ignore]
+fn decode_b_6_kdh_credential_token_openssl () {
+    // Doesn't decode, looks like signed data format is incorrect
+    let _token_openssl = openssl::cms::CmsContentInfo::from_der(pem::parse(B_6_KDH_1_W_CRL_PEM).unwrap().contents()).unwrap();
+   
+}
+
+#[test]
+fn decode_b_7_krd_credential_token_openssl () {
+    let _token_openssl = openssl::cms::CmsContentInfo::from_der(pem::parse(B_7_KRD_CREDENTIAL_TOKEN_1_P7B).unwrap().contents()).unwrap();
+    //let _token_openssl = cms::content_info::ContentInfo::from_der(pem::parse(B_5_SAMPLE_CA_KRD_P7B).unwrap().contents()).unwrap();
+
+    // This token contains only a certificate, and is not signed...
+    // Not sure how to get any of the contents for the purpose of decoding!
+    // assert_eq! ( token_openssl.content_type, ID_SIGNED_DATA);
+    // //let signed_data = cms::signed_data::SignedData::from_der();
+    // let signed_data = token_openssl.content.decode_as::<cms::signed_data::SignedData>().unwrap();
+    // assert_eq! ( signed_data.version, CmsVersion::V1);
+    // assert_eq! ( signed_data.digest_algorithms.len(), 0);
+    // assert_eq! ( signed_data.encap_content_info, EncapsulatedContentInfo{econtent_type: ID_DATA, econtent: Some(der::Any::encode_from(&OctetString::new(&[]).unwrap()).unwrap())});
+    // assert_eq! ( signed_data.crls, None);
+    // assert_eq! ( signed_data.signer_infos, SignerInfos(SetOfVec::new()));
+    // let Some(CertificateSet(certificates)) = signed_data.certificates else { panic! ( "No certificates or certificate set!")};
+    // assert_eq! ( certificates.len(), 1);
+    // //
+    // let Some(certificate) = certificates.get(0) else { panic!("Missing certificate")};
+
+    // println! ( "cert={:02X?}", certificate);
+
+
+
+    
+}
+
+#[test]
+fn decode_b_8_kdh_key_token_tdea_openssl() {
+    let b_8_pem = pem::parse(B_8_ONE_PASS_KEY_TOKEN).unwrap();
+    let mut outer = openssl::cms::CmsContentInfo::from_der(b_8_pem.contents()).unwrap();
+
+    //verify_signature_openssl(outer, &get_kdh_1_pub_key());
+
+    // let mut builder = X509StoreBuilder::new().unwrap();
+    // let _ = builder.add_cert(get_cert_openssl(B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12));
+    // let _ = builder.add_cert(get_cert_openssl(B_2_1_1_SAMPLE_ROOT_KEY_P12));
+    // let rootstore = builder.build();
+
+    let mut certs = openssl::stack::Stack::new().unwrap();
+    certs.push (get_cert_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED)).unwrap();
+    //certs.push (get_cert_openssl(B_2_1_2_TR34_SAMPLE_CA_KDH_KEY_P12)).unwrap();
+    //certs.push ( get_cert_openssl(B_2_1_1_SAMPLE_ROOT_KEY_P12)).unwrap();
+        
+
+    let mut inner_vec = Vec::<u8>::new();
+    // Can't get this to work!! - best I can do is disable to signer cert chain verification!
+    let verify_result = outer.verify(Some(&certs), None, None, Some(&mut inner_vec), openssl::cms::CMSOptions::NO_SIGNER_CERT_VERIFY);
+    println! ( "verify_result={verify_result:?} {}", inner_vec.len());
+
+    assert! (verify_result.is_ok());
+    assert! ( inner_vec == pem::parse(B_2_2_3_1_TDEA_ENVELOPED_DATA).unwrap().contents());
+
+    // inner_vec is decoded in decode_b_2_2_3_1_...
+    //let outer2 = openssl::pkcs7::Pkcs7::from_der(b_8_pem.contents()).unwrap();
+
+    // This fails... not sure why, maybe the inner object is not a proper cms or maybe openssl doesn't work properly..
+    //let _inner = openssl::cms::CmsContentInfo::from_der(&inner_vec).unwrap();
+
+    //println! ("{err:?}");
+    
+    
+
+    // let kdh_1_pem = pem::parse(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12).unwrap();
+    // let kdh_1_key_openssl = openssl::pkcs12::Pkcs12::from_der(kdh_1_pem.contents()).unwrap().parse2("TR34").unwrap();
+    // let kdh_1_priv_key_openssl = kdh_1_key_openssl.pkey.unwrap();
+    // //let kdh_1_cert_openssl = kdh_1_key_openssl.cert.unwrap();
+
+    // let outerver = outer.decrypt_without_cert_check(&kdh_1_priv_key_openssl);
+
+    // println! ( "outerver={outerver:?} ");
+}
+
+
+#[test]
+fn decode_b_9_kdh_key_token_tdea_openssl() {
+    let b_9_pem = pem::parse(B_9_TWO_PASS_TOKEN).unwrap();
+    let mut outer = openssl::cms::CmsContentInfo::from_der(b_9_pem.contents()).unwrap();
+
+    let mut certs = openssl::stack::Stack::new().unwrap();
+    certs.push (get_cert_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED)).unwrap();
+
+    let mut inner_vec = Vec::<u8>::new();
+    // Can't get this to work!! - best I can do is disable to signer cert chain verification!
+    let verify_result = outer.verify(Some(&certs), None, None, Some(&mut inner_vec), openssl::cms::CMSOptions::NO_SIGNER_CERT_VERIFY);
+    
+    assert! ( verify_result.is_ok());
+    assert! ( inner_vec == pem::parse(B_2_2_3_1_TDEA_ENVELOPED_DATA).unwrap().contents());
+
+    // inner_vec is decoded in decode_b_2_2_3_1_...
+
+    //println! ( "inner_vec={:?}", &inner_vec);
+   
+    //let content_info_inner = cms::content_info::ContentInfo { content: der::Any::new(der::Tag::Sequence, inner_vec).unwrap(), content_type: PKCS7_SIGNED_DATA_OID};
+    //let content_info_inner = cms::content_info::ContentInfo { content: <der::Any as der::Decode>::from_der(&inner_vec).unwrap(), 
+    //                                                                        content_type: der::oid::db::rfc5911::ID_ENVELOPED_DATA};
+
+    //let _inner = openssl::cms::CmsContentInfo::from_der(&der::Encode::to_der(&content_info_inner).unwrap()).unwrap();
+
+    // Enveloped data has encrypted content...
+}
+
+
+#[test]
+fn decode_b_10_rebind_token() {
+    let mut rebind_token = openssl::cms::CmsContentInfo::from_der(pem::parse(B_10_TR34_SAMPLE_RBT_CA_UNBIND_PEM).unwrap().contents()).unwrap();
+    
+    let mut certs = openssl::stack::Stack::new().unwrap();
+    certs.push (get_cert_openssl(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12_REENCRYPTED)).unwrap();
+
+    let mut inner_vec = Vec::<u8>::new();
+    // Can't get full chain verification to work!! - best I can do is disable to signer cert chain verification!
+    let verify_result = rebind_token.verify(Some(&certs), None, None, Some(&mut inner_vec), openssl::cms::CMSOptions::NO_SIGNER_CERT_VERIFY);
+
+    assert! ( verify_result.is_ok());
+    
+    println! ( "inner={verify_result:?} ({}) {:?}", inner_vec.len(), inner_vec);
+
+    // turn into full Content Info der - needs to have a sequence tag added as well as being wrapped in a content info struct
+    let content_info_inner = cms::content_info::ContentInfo { content: der::Any::new(der::Tag::Sequence, inner_vec).unwrap(), content_type: ID_SIGNED_DATA};
+
+    let _inner_as_content_info_openssl = openssl::cms::CmsContentInfo::from_der(&der::Encode::to_der(&content_info_inner).unwrap()).unwrap();
+
+    // not sure what to do with this object now, it is not signed nor encrypted... but has a kdh identifier in the payload
+   
+}    
+
+
+#[test]
+fn decode_b_11_rbt_kdh_openssl() {
+    let rebind_token_pem = pem::parse(B_11_SAMPLE_RBT_KDH_PEM).unwrap();
+    let mut rebind_token = openssl::cms::CmsContentInfo::from_der(rebind_token_pem.contents()).unwrap();
+   
+    let mut certs = openssl::stack::Stack::new().unwrap();
+    certs.push (get_cert_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED)).unwrap();
+
+    let mut inner_vec = Vec::<u8>::new();
+    // Can't get full chain verification to work!! - best I can do is disable to signer cert chain verification!
+    let verify_result = rebind_token.verify(Some(&certs), None, None, Some(&mut inner_vec), openssl::cms::CMSOptions::NO_SIGNER_CERT_VERIFY);
+
+    assert! ( verify_result.is_ok());
+  
+    let content_info_inner = cms::content_info::ContentInfo { content: der::Any::new(der::Tag::Sequence, inner_vec).unwrap(), content_type: ID_SIGNED_DATA};
+
+    // Import the inner structure into openssl, which is parsed and accepted.
+    let mut _inner_as_content_info_openssl = openssl::cms::CmsContentInfo::from_der(&der::Encode::to_der(&content_info_inner).unwrap()).unwrap();
+    //let mut pkcs7 = openssl::pkcs7::Pkcs7::from_der(&der::Encode::to_der(&content_info_inner).unwrap()).unwrap();
+
+    // Not sure what else to do! Verify doesn't work because there are no signers... there are no functions exposed to retrieve the certs or the payload
+    //let mut inner_vec2 = Vec::<u8>::new();
+    //let verify_result2 = _inner_as_content_info_openssl.verify(None, None, None, Some(&mut inner_vec2), openssl::cms::CMSOptions::all());
+    
+    //assert! ( inner_vec == pem::parse(B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents());
+    
+}
+
+#[test]
+fn decode_b_12_openssl () {
+    let _rng_token_pem = pem::parse(B_12_KRD_RANDOM_NUMBER_TOKEN).unwrap();
+    
+    // Not sure what to do with this option, openssl doesn't seem to have custom asn1 parsing functions exposed
+}
+
+
+#[test]
+fn decode_b_13_openssl () {
+    let rebind_token_pem = pem::parse(B_13_UBT_CA_UNBIND).unwrap();
+    let mut rebind_token = openssl::cms::CmsContentInfo::from_der(rebind_token_pem.contents()).unwrap();
+   
+    let mut certs = openssl::stack::Stack::new().unwrap();
+    certs.push (get_cert_openssl(B_2_1_4_TR34_SAMPLE_CA_KRD_KEY_P12_REENCRYPTED)).unwrap();
+
+    let mut inner_vec = Vec::<u8>::new();
+    // Can't get full chain verification to work!! - best I can do is disable to signer cert chain verification!
+    let verify_result = rebind_token.verify(Some(&certs), None, None, Some(&mut inner_vec), openssl::cms::CMSOptions::NO_SIGNER_CERT_VERIFY);
+
+    assert! ( verify_result.is_ok());
+
+    let content = der::Any::new( der::Tag::Sequence, inner_vec).unwrap().decode_as::<keyblock::tr34::UbtCaUnbind>().unwrap();
+
+    // Confirm that main payload has recognised ids
+    assert! ( content.id_kdh == <cms::cert::IssuerAndSerialNumber as der::Decode>::from_der(pem::parse(B_2_2_1_4_KDH_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
+    assert! ( content.id_krd == <cms::cert::IssuerAndSerialNumber as der::Decode>::from_der(pem::parse(B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents()).unwrap());
+}
+
+#[test]
+fn decode_b_14_openssl () {
+    
+    let mut ubt_kdh_openssl = openssl::cms::CmsContentInfo::from_der(pem::parse(B_14_UBT_KDH_UNBIND).unwrap().contents()).unwrap();
+
+    //let certs = get_certs_openssl();
+    let mut certs = openssl::stack::Stack::new().unwrap();
+    certs.push (get_cert_openssl(B_2_1_5_TR34_SAMPLE_KDH_1_KEY_P12_REENCRYPTED)).unwrap();
+
+    let mut inner_vec = Vec::<u8>::new();
+    let verify_result = ubt_kdh_openssl.verify(Some(&certs), None, None, Some(&mut inner_vec), openssl::cms::CMSOptions::NO_SIGNER_CERT_VERIFY);
+
+    assert! ( verify_result.is_ok());
+    assert! ( inner_vec == pem::parse(B_2_2_1_6_KRD_1_ISSUER_AND_SERIAL_NUMBER).unwrap().contents());
+
+}
