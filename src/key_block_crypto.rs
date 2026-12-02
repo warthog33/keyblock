@@ -6,7 +6,8 @@ use cipher::StreamCipher;
 use cipher::typenum::{ U4, U16, Unsigned};
 use cipher::block_padding::NoPadding ;
 use cmac::block_api::CmacCipher;
-use kems::Array;
+use hybrid_array::{Array, ArraySize};
+
 
 pub trait BlockAligned {
     const IS_BLOCK_ALIGNED: bool;
@@ -211,7 +212,7 @@ impl<TCphr> aead::AeadInOut for KeyBlockCrypto1<TCphr>
 where TCphr: cipher::BlockSizeUser + cipher::KeySizeUser + CmacCipher + cipher::KeyInit  + cipher::BlockCipherDecrypt,
     //TCphr::BlockSize: aead_old::generic_array::ArrayLength<u8>,
     <TCphr as cbc_mac::SmallBlockSizeUser>::_BlockSize: std::ops::Sub<U4>,
-    <<TCphr as cbc_mac::SmallBlockSizeUser>::_BlockSize as std::ops::Sub<U4>>::Output: kems::ArraySize
+    <<TCphr as cbc_mac::SmallBlockSizeUser>::_BlockSize as std::ops::Sub<U4>>::Output: ArraySize
 {
     fn encrypt_inout_detached(
         &self,

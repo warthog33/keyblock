@@ -44,24 +44,11 @@ use base64::{Engine, prelude};
 use cipher::BlockSizeUser;
 use cipher::typenum::Unsigned;
 use des::{TdesEde2, TdesEde3};
-use kems::{RngCore};
-
-pub mod kems {
-    pub use kems::*;
-}
-pub mod kdfs {
-    pub use kdfs::*;
-}
-// pub mod jwe;
-// pub mod jws;
-
 
 pub mod key_block_crypto;
-// pub mod tr34;
-// pub mod tr34openssl;
-// pub mod tr34rustcrypto;
 
 pub use key_block_crypto::{KeyBlockCrypto1, KeyBlockCrypto2, KeyBlockCrypto3};
+use rand::{TryRng, rngs::SysRng};
 
 pub type KeyBlockATdes2 = KeyBlockFactory::<KeyBlockCrypto1::<TdesEde2>,'A'>;
 pub type KeyBlockATdes3 = KeyBlockFactory::<KeyBlockCrypto1::<TdesEde3>,'A'>;
@@ -369,7 +356,7 @@ type CertificateChainIter<'a> = AsciiTagLengthValueIter<'a, 4, 1>; // Optional B
 
 #[allow(unused_must_use)]
 fn default_rng ( buffer:&mut [u8] ) -> i32 {    
-    kems::OsRng.try_fill_bytes(buffer);
+    SysRng.try_fill_bytes(buffer);
     return 1;
 }
 

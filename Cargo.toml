@@ -11,65 +11,31 @@ edition = "2021"
 hacks = ["dep:hex-literal"]
 
 [dependencies]
-kems = { path = "../kdf_kem_ies/kems", features=["rustcrypto-sha2", "rustcrypto-hmac"]}
-kdfs = { path = "../kdf_kem_ies/kdfs" }
-hpke = { path = "../kdf_kem_ies/hpke", features=["rustcrypto-sha3", "rustcrypto-ml-kem", "rustcrypto-aes", "rustcrypto-p384", "rustcrypto-p256", "rustcrypto-sha2", "rustcrypto-hmac"] }
-
-elliptic-curve = { version = "0.14.3", features=["sec1"]}
-der = { version = "0.8.0", features=["derive", "pem"]}
+hybrid-array = { version = "0.4.0" }
 hex = "0.4.3"
+hex-literal = { version="0.3", optional = true}
+rand = "0.10.3"
 
 # traits to be implemented by crypto primitives
 cipher = "0.5.1"
-aead = "0.6.0-rc.10"
+aead = "0.6.1"
 
-cbc  = { version = "0.2.0-rc.0", features=["block-padding"] }
+cbc  = { version = "0.2.1", features=["block-padding"] }
 cbc-mac = "0.2.0"
 cmac = "0.8.0"
 ctr = "0.10.0"
 
 des = "0.9.0"
 aes = "0.9.0"
-rsa = { version = "0.10.0-rc.18" }
-aes-kw = { version = "0.3.0"}
-ml-kem = { version="0.3.2", features=[ "pkcs8", "getrandom"]}
-sha2 = { version = "0.11.0", features = ["oid"] }
-ml-dsa = "0.1.0"
-
-cms = { version = "0.3.0-rc.2", features=["builder"] }
-
-openssl = { version = "0.10.75", features=["vendored"]}
 
 base64 = "0.21.3"
 chrono = "0.4.30"
-
-hex-literal = { version="0.3", optional= true}
-rand = "0.10.3"
-josekit = "0.8.3"
-json = "0.12.4"
 
 
 
 [dev-dependencies]
 keyblock = { path = ".", features = ["hacks"]}
 
-kems = { path = "../kdf_kem_ies/kems", features=["rustcrypto-sha1", "rustcrypto-p521"] }
-kdfs = { path = "../kdf_kem_ies/kdfs", features=["rustcrypto-hmac"] }
-
-p256= { version = "0.14.0", features=["pkcs8", "digest"] }
-p521= { version = "0.14.0", features=["pkcs8", "arithmetic"]}
-
-ecdsa = { version = "0.17.0", features=["pkcs8", "digest"]}
-sha1 = { version = "0.11.0"}
-aes-gcm = "0.11.0-rc.3"
-pkcs12 = { version = "0.2.0-rc.0" }
-#pkcs12 = { version = "0.1.0"}
-serde_json = "1.0.0"
-pem = "2"
-sec1 = "0.8.1"
-
-composite_signatures= { path = "../composite_signatures", features=["rustcrypto-p384"]}
-
 [patch.crates-io]
-hybrid-array = { path = "../hybrid-array-mod" }
-#hybrid-array = { git = "https://github.com/warthog33/hybrid-array-mod.git/" }
+#hybrid-array = { path = "../hybrid-array-mod" }
+hybrid-array = { git = "https://github.com/warthog33/hybrid-array-mod.git/" }
