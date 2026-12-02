@@ -224,7 +224,7 @@ where TCphr: cipher::BlockSizeUser + cipher::KeySizeUser + CmacCipher + cipher::
         //let iv = Array::split::<<cbc::Encryptor::<TCphr> as cipher::IvSizeUser>::IvSize>(*nonce);
         //let iv = nonce.split::<cbc::Encryptor::<TCphr> as cipher::IvSizeUser>::IvSize();
 
-        let encryptor = <cbc::Encryptor::<TCphr> as cbc::cipher::KeyIvInit>::new(&self.kbek, &Array::try_from(&nonce[0..ivlen]).unwrap());
+        let encryptor = <cbc::Encryptor::<TCphr> as cbc::cipher::KeyIvInit>::new(&self.kbek, nonce[0..ivlen].as_ref().try_into().unwrap());
         let len = buffer.len();
         //match encryptor.encrypt_padded::<NoPadding>(confidential_data, confidential_data.len()) {
         match cipher::BlockModeEncrypt::encrypt_padded::<NoPadding>(encryptor, buffer.get_out(), len) {
@@ -264,7 +264,7 @@ where TCphr: cipher::BlockSizeUser + cipher::KeySizeUser + CmacCipher + cipher::
         }
 
         let ivlen = <cbc::Decryptor::<TCphr> as cipher::IvSizeUser>::IvSize::USIZE;
-        let decryptor = <cbc::Decryptor::<TCphr> as cbc::cipher::KeyIvInit>::new(&self.kbek, &Array::try_from(&nonce[0..ivlen]).unwrap());
+        let decryptor = <cbc::Decryptor::<TCphr> as cbc::cipher::KeyIvInit>::new(&self.kbek, nonce[0..ivlen].as_ref().try_into().unwrap());
         //match decryptor.decrypt_padded_mut::<NoPadding>( confidential_data) {
         match cipher::BlockModeDecrypt::decrypt_padded::<NoPadding>(decryptor, buffer.get_out()) {
             Err(_) => return Err(aead::Error),

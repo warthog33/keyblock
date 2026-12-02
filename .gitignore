@@ -7,3 +7,4 @@ nexo_files/*
 openssltests/*
 tr34_example_files/*
 x9.139_example_files/*
+.DS_Store

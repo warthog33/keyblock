@@ -44,13 +44,22 @@ use base64::{Engine, prelude};
 use cipher::BlockSizeUser;
 use cipher::typenum::Unsigned;
 use des::{TdesEde2, TdesEde3};
-use kems::{Array, RngCore};
+use kems::{RngCore};
+
+pub mod kems {
+    pub use kems::*;
+}
+pub mod kdfs {
+    pub use kdfs::*;
+}
+// pub mod jwe;
+// pub mod jws;
 
 
 pub mod key_block_crypto;
-pub mod tr34;
-pub mod tr34openssl;
-pub mod tr34rustcrypto;
+// pub mod tr34;
+// pub mod tr34openssl;
+// pub mod tr34rustcrypto;
 
 pub use key_block_crypto::{KeyBlockCrypto1, KeyBlockCrypto2, KeyBlockCrypto3};
 
@@ -158,6 +167,7 @@ impl KeyUsage<'_> {
     pub const D1_ASYMMETRIC_KEY_FOR_DATA_ENCRYPTION: KeyUsage<'static> = KeyUsage("D1");
     pub const D2_DATA_ENCRYPTION_KEY_FOR_DECIMILIZATION_TABLE: KeyUsage<'static> = KeyUsage("D2");
     pub const D3_DATA_ENCRYPTION_KEY_FOR_SENSITIVE_DATA: KeyUsage<'static> = KeyUsage("D3");
+    pub const K1_KEY_BLOCK_PROTECTION_KEY: KeyUsage<'static> = KeyUsage("K1");
     pub const M0_MAC_KEY_ISO_16609_MAC_ALG_1:KeyUsage<'static> = KeyUsage("M0");
     pub const M1_MAC_KEY_ISO_9797_1_MAC_ALG_1:KeyUsage<'static> = KeyUsage("M1");
     pub const M2_MAC_KEY_ISO_9797_1_MAC_ALG_2:KeyUsage<'static> = KeyUsage("M2");
@@ -367,9 +377,9 @@ fn default_rng ( buffer:&mut [u8] ) -> i32 {
 #[derive(PartialEq)]
 pub struct KeyBlockFields
 {
-    fixed_header: [u8;16],
-    optional_blocks_str: String,
-    key: Vec<u8>,
+    pub fixed_header: [u8;16],
+    pub optional_blocks_str: String,
+    pub key: Vec<u8>,
     
 } 
 
@@ -824,7 +834,7 @@ impl<TKeyBlockCrypto, const ID: char> KeyBlockFactory<TKeyBlockCrypto, ID>
             &keyblock.optional_blocks_str.as_bytes(),
             confidential_data.as_mut_slice().into(),
             //&aead_old::generic_array::GenericArray::<u8, TKeyBlockCrypto::TagSize>::clone_from_slice(&mac),
-            &Array::try_from(mac.as_slice()).unwrap()
+            mac.as_slice().try_into().unwrap()
         );
     
         match res {
